@@ -94,9 +94,10 @@
             "periodic",
             "reflecting",
             "finite",
+            "periodic_open",
             null
           ],
-          "description": "The walk's box (SPEC \u00a74.5): periodic, reflecting or finite; bounds the envelope (a finite box restricts long-diffusion-time replays). Default 'periodic'."
+          "description": "The walk's box (SPEC \u00a74.5): periodic, reflecting, finite or periodic_open (periodic along two axes and open along the third, the substrate invariant along the open axis); bounds the envelope (a finite box restricts long-diffusion-time replays). Default 'periodic'."
         },
         "substrate_frame": {
           "type": [
@@ -398,6 +399,18 @@
                   }
                 }
               }
+            },
+            "permeability_weights": {
+              "$ref": "#/$defs/permeability_weights_block"
+            }
+          }
+        },
+        "precision_tiers": {
+          "type": "object",
+          "description": "OPTIONAL. walkers_shuffled: the walkers are stored in random order, so a walker prefix is a fair sample (SPEC \u00a77.1.5).",
+          "properties": {
+            "walkers_shuffled": {
+              "type": "boolean"
             }
           }
         }
@@ -424,7 +437,7 @@
         "gradient",
         "diffusivity_fixed"
       ],
-      "description": "Declared capability tiers and acquisition domain (SPEC \u00a77/\u00a711). A flagged tier MUST have its channels present. The flags are exactly gradient, bulk_relaxation, surface_relaxivity, field, magnetization_transfer, diffusivity_fixed.",
+      "description": "Declared capability tiers and acquisition domain (SPEC \u00a77/\u00a711). A flagged tier MUST have its channels present. The flags are exactly gradient, bulk_relaxation, surface_relaxivity, field, magnetization_transfer, permeability_weights, diffusivity_fixed.",
       "additionalProperties": true,
       "properties": {
         "gradient": {
@@ -489,6 +502,10 @@
               "description": "K, the number of temporal modes retained for susc_field_basis, from which max_refocusing_pulses derives (reference implementation: K >= 2*n_refocus). Informative - max_refocusing_pulses is the binding declaration."
             }
           }
+        },
+        "permeability_weights": {
+          "type": "boolean",
+          "description": "C5: the trial record; a weighted read at any permeability inside the declared range (SPEC \u00a76.9, \u00a77.1). Flag and compression.channels.permeability_weights both or neither."
         }
       }
     },
@@ -672,6 +689,24 @@
           "description": "OPTIONAL: one certificate per storage window (SPEC \u00a74.3); the whole's numbers are the bound over them.",
           "items": {
             "type": "object"
+          }
+        },
+        "per_voxel": {
+          "$ref": "#/$defs/per_voxel"
+        },
+        "absent": {
+          "type": "array",
+          "description": "Figures the certificate names absent, each {key, reason}: read only under the caller's opt-in (SPEC \u00a711.2).",
+          "items": {
+            "type": "object",
+            "required": [
+              "key"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              }
+            }
           }
         }
       },
@@ -920,6 +955,651 @@
           }
         }
       }
+    },
+    {
+      "description": "C5: the flag and the channel block, both or neither (SPEC \u00a77.1).",
+      "if": {
+        "required": [
+          "replay_envelope"
+        ],
+        "properties": {
+          "replay_envelope": {
+            "required": [
+              "permeability_weights"
+            ],
+            "properties": {
+              "permeability_weights": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "compression"
+        ],
+        "properties": {
+          "compression": {
+            "required": [
+              "channels"
+            ],
+            "properties": {
+              "channels": {
+                "required": [
+                  "permeability_weights"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "compression": {
+            "properties": {
+              "channels": {
+                "not": {
+                  "required": [
+                    "permeability_weights"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
-  ]
+  ],
+  "$defs": {
+    "grid": {
+      "type": "object",
+      "description": "A voxel grid (RPH.md \u00a77): the partition of one walk into the voxels its walkers started in (RPH.md \u00a79.1).",
+      "required": [
+        "shape",
+        "voxel_size_m",
+        "frame"
+      ],
+      "properties": {
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "voxel_size_m": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "origin_m": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "coordinates of the centre of voxel (0,0,0)"
+        },
+        "isocenter_m": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "frame": {
+          "type": "string",
+          "description": "axes the grid indices run along, e.g. RAS"
+        },
+        "attach": {
+          "enum": [
+            "substrate",
+            "lab"
+          ],
+          "description": "what the grid is welded to under a pose (RPH.md \u00a79.2)"
+        }
+      }
+    },
+    "per_voxel": {
+      "type": "object",
+      "description": "The per-voxel certificate (SPEC \u00a711.1). A replayer admits a pack only with both floor_median and grid (SPEC \u00a711.2). Further per-voxel figures MAY be stated beside them.",
+      "required": [
+        "floor_median",
+        "grid"
+      ],
+      "properties": {
+        "floor_median": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Median over populated voxels and the certificate's reads at the full duration of the voxel floor sqrt(sum W^2) / sum W (SPEC \u00a711.1), in the units of err_max."
+        },
+        "grid": {
+          "$ref": "#/$defs/grid"
+        }
+      }
+    },
+    "permeability_weights": {
+      "type": "object",
+      "description": "The stored header of the trial record (C5, SPEC \u00a77.1.3): every field REQUIRED, no other key; a reader refuses a missing field (weights_header_field_missing) and an unknown key or impossible value (weights_header_field_invalid). The cross-field rules of SPEC \u00a77.1.3 (n_segments, the designs tiling the walkers, fractions summing to 1, rung tables 0 on sealed objects) are the reader's.",
+      "required": [
+        "n_walkers",
+        "n_objects",
+        "band_edges",
+        "bands_per_segment",
+        "n_segments",
+        "n_modes",
+        "u_max",
+        "length_m",
+        "step_s",
+        "chunk_walkers",
+        "coin_bits",
+        "p_rel_error",
+        "bounce_budget",
+        "stochastic_rounding",
+        "levels",
+        "sealed_objects",
+        "reference"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "n_walkers": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "n_objects": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "band_edges": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 2
+        },
+        "bands_per_segment": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "n_segments": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "n_modes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "u_max": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "length_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "step_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "chunk_walkers": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "coin_bits": {
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 64
+        },
+        "p_rel_error": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "bounce_budget": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stochastic_rounding": {
+          "type": "object",
+          "required": [
+            "seed"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "seed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "levels": {
+          "type": "object",
+          "required": [
+            "walker"
+          ],
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "walker",
+              "object",
+              "band",
+              "cell"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "steps",
+              "rho"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "minItems": 1
+              },
+              "rho": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "sealed_objects": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "uniqueItems": true
+        },
+        "reference": {
+          "type": "object",
+          "required": [
+            "designs"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "designs": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "description": "A reference design (SPEC \u00a77.1.3, \u00a77.1.4): the walkers it drew, its kind, its rung table by shape and digest, its fractions; seed iff K > 1; rule required for walker_object.",
+                "required": [
+                  "walkers",
+                  "kind",
+                  "rungs_shape",
+                  "rungs_sha256",
+                  "fractions"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "walkers": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "kind": {
+                    "enum": [
+                      "walker",
+                      "walker_object"
+                    ]
+                  },
+                  "rungs_shape": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "prefixItems": [
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    ]
+                  },
+                  "rungs_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "fractions": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "minItems": 1
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rule": {
+                    "type": "object"
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "rungs_shape": {
+                          "prefixItems": [{"const": 1}]
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {"kind": {"const": "walker"}},
+                      "not": {"required": ["seed"]}
+                    },
+                    "else": {"required": ["seed"]}
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "kind": {
+                          "const": "walker_object"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    "then": {
+                      "required": [
+                        "rule",
+                        "seed"
+                      ],
+                      "properties": {
+                        "rule": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "index_first",
+                            "thresholds"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "const": "object_nodes/1"
+                            },
+                            "index_first": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "thresholds": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740992
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "permeability_weights_block": {
+      "type": "object",
+      "description": "compression.channels.permeability_weights: the trial record's channel block (SPEC \u00a77.1).",
+      "required": [
+        "method",
+        "codec",
+        "header",
+        "fields",
+        "bits",
+        "bytes"
+      ],
+      "not": {
+        "required": [
+          "n_t"
+        ]
+      },
+      "properties": {
+        "method": {
+          "const": "weight_column"
+        },
+        "codec": {
+          "const": "bitshuffle-zlib"
+        },
+        "header": {
+          "$ref": "#/$defs/permeability_weights"
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "bits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  8,
+                  16,
+                  32
+                ]
+              }
+            }
+          }
+        },
+        "bytes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "object_meta": {
+      "type": "object",
+      "description": "manifest.json[\"meta\"] of a columnar object (SPEC \u00a712.1): the pack metadata, with object rules for walk_params.seed and fidelity. C5 uses weights.json instead of requiring a single-file channel block.",
+      "required": [
+        "rpk_schema_version",
+        "id",
+        "walk_params",
+        "compression",
+        "replay_envelope",
+        "fidelity",
+        "license",
+        "citation"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "rpk_schema_version": {
+          "$ref": "#/properties/rpk_schema_version"
+        },
+        "id": {
+          "$ref": "#/properties/id"
+        },
+        "substrate": {
+          "$ref": "#/properties/substrate"
+        },
+        "compression": {
+          "$ref": "#/properties/compression"
+        },
+        "replay_envelope": {
+          "$ref": "#/properties/replay_envelope"
+        },
+        "mt": {
+          "$ref": "#/properties/mt"
+        },
+        "provenance": {
+          "$ref": "#/properties/provenance"
+        },
+        "license": {
+          "$ref": "#/properties/license"
+        },
+        "citation": {
+          "$ref": "#/properties/citation"
+        },
+        "pack_license": {
+          "$ref": "#/properties/pack_license"
+        },
+        "pack_license_url": {
+          "$ref": "#/properties/pack_license_url"
+        },
+        "walk_params": {
+          "type": "object",
+          "required": [
+            "n_walkers",
+            "T_max",
+            "diffusivity",
+            "seed",
+            "block",
+            "qv"
+          ],
+          "not": {
+            "$ref": "#/properties/walk_params/not"
+          },
+          "description": "walk_params of a columnar object (SPEC \u00a712.1): the pack's, with seed the list of the shards' seeds.",
+          "properties": {
+            "n_walkers": {
+              "$ref": "#/properties/walk_params/properties/n_walkers"
+            },
+            "T_max": {
+              "$ref": "#/properties/walk_params/properties/T_max"
+            },
+            "diffusivity": {
+              "$ref": "#/properties/walk_params/properties/diffusivity"
+            },
+            "block": {
+              "$ref": "#/properties/walk_params/properties/block"
+            },
+            "boundary": {
+              "$ref": "#/properties/walk_params/properties/boundary"
+            },
+            "substrate_frame": {
+              "$ref": "#/properties/walk_params/properties/substrate_frame"
+            },
+            "delta_chi_a": {
+              "$ref": "#/properties/walk_params/properties/delta_chi_a"
+            },
+            "field_grid": {
+              "$ref": "#/properties/walk_params/properties/field_grid"
+            },
+            "windows": {
+              "$ref": "#/properties/walk_params/properties/windows"
+            },
+            "qv": {
+              "$ref": "#/properties/walk_params/properties/qv"
+            },
+            "field_read_interval": {
+              "$ref": "#/properties/walk_params/properties/field_read_interval"
+            },
+            "seed": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/properties/walk_params/properties/seed"
+              }
+            }
+          }
+        },
+        "fidelity": {
+          "type": "object",
+          "description": "fidelity of a columnar object (SPEC \u00a712.1): err_max, floor_max and per_voxel REQUIRED; terms is absent in this revision and stated in certificate.json (SPEC \u00a711.3).",
+          "not": {
+            "required": ["terms"]
+          },
+          "required": [
+            "err_max",
+            "floor_max",
+            "per_voxel"
+          ],
+          "properties": {
+            "err_max": {
+              "$ref": "#/properties/fidelity/properties/err_max"
+            },
+            "floor_max": {
+              "$ref": "#/properties/fidelity/properties/floor_max"
+            },
+            "target_floor": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "within_2x_floor": {
+              "$ref": "#/properties/fidelity/properties/within_2x_floor"
+            },
+            "battery": {
+              "$ref": "#/properties/fidelity/properties/battery"
+            },
+            "certified": {
+              "$ref": "#/properties/fidelity/properties/certified"
+            },
+            "inherited_from": {
+              "$ref": "#/properties/fidelity/properties/inherited_from"
+            },
+            "windows": {
+              "$ref": "#/properties/fidelity/properties/windows"
+            },
+            "per_voxel": {
+              "$ref": "#/properties/fidelity/properties/per_voxel"
+            },
+            "absent": {
+              "$ref": "#/properties/fidelity/properties/absent"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/allOf/0"
+        },
+        {
+          "$ref": "#/allOf/1"
+        },
+        {
+          "$ref": "#/allOf/2"
+        },
+        {
+          "$ref": "#/allOf/3"
+        }
+      ]
+    }
+  }
 }

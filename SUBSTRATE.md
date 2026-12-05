@@ -1,7 +1,7 @@
 # The Substrate Specification (`.sub.json`)
 
 *Companion to the Replay Pack Specification (`RPK.md`) and the Replay Phantom Specification (`RPH.md`).
-Draft `0.2.2` for comment; nothing is numbered `1.0` before publication. `0.2.2` adds the `label_volume` surface kind (a segmented 3-D image: the wall is the set of faces between voxels of different pools) and documents `validity.thinnest_shell`, which the producers have been writing since `0.1` and neither this document nor the schema declared. It lands together with dmrai-lab/dmipy-sim#470, the producer and the geometry. `0.2.1` adds the optional header key `nominal_field_T`. `0.2.0` adds the `sphere_union` surface kind (sphere-grown cells: CATERPillar), inline or as a table file. `0.1.1`: `susceptibility.chi_iso` / `chi_aniso` MAY be `null` -- the producer declares the field source and not its values.*
+Draft `0.2.2` for comment; nothing is numbered `1.0` before publication. `0.2.2` adds the `label_volume` surface kind (a segmented 3-D image: the wall is the set of faces between voxels of different pools) and documents `validity.thinnest_shell`, which the producers have been writing since `0.1` and neither this document nor the schema declared. It lands together with the producer and the geometry. `0.2.1` adds the optional header key `nominal_field_T`. `0.2.0` adds the `sphere_union` surface kind (sphere-grown cells: CATERPillar), inline or as a table file. `0.1.1`: `susceptibility.chi_iso` / `chi_aniso` MAY be `null` -- the producer declares the field source and not its values.*
 
 ## 1. Scope and purpose
 

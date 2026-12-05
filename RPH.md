@@ -297,10 +297,10 @@ JSON under the safetensors header key **`"rph"`**:
                                                       //      "convention": "orthonormal"}
                                                       // or {"mode": "frames"} / {"mode": "bingham"}
   "substrates": [
-    {"id": "canonical/wm/g070-f055", "kind": "pack", "m0": 0.70, "embedded": true,
+    {"id": "example/wm-cylinders",  "kind": "pack", "m0": 0.70, "embedded": true,
      "sha256": "…", "pack_meta": {…},                 // arrays under substrate0/
      "tissue": {"T2": [0.055, 0.05, 0.01], "chi_iso": -0.1e-6}},   // OPTIONAL knobs this substrate replays at (§3.2)
-    {"id": "canonical/gm/…", "kind": "pack", "m0": 0.85, "embedded": true,
+    {"id": "example/gm/…",   "kind": "pack", "m0": 0.85, "embedded": true,
      "sha256": "…", "pack_meta": {…}},
     {"id": "csf/free-water",   "kind": "analytic", "m0": 1.00,
      "model": "free_water", "params": {"diffusivity": 3.0e-9}},

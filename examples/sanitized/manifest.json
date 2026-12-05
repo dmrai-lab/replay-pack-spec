@@ -1,0 +1,357 @@
+{
+  "format": "shard_set/1",
+  "meta": {
+    "rpk_schema_version": "0.4",
+    "id": "example/synthetic-columnar",
+    "walk_params": {
+      "n_walkers": 3,
+      "T_max": 0.02,
+      "seed": [
+        1,
+        2,
+        3
+      ],
+      "diffusivity": 2e-09,
+      "block": {
+        "h": 0.001,
+        "m": 0,
+        "precision": "float64"
+      },
+      "qv": {
+        "positions": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "windows": {
+        "n": 1,
+        "T": 0.02,
+        "walks": [
+          {
+            "first": 0,
+            "last": 0,
+            "seed": [
+              1,
+              2,
+              3
+            ]
+          }
+        ]
+      }
+    },
+    "compression": {
+      "method": "bridge_dst",
+      "K": 1,
+      "channels": {},
+      "walker_preserving": true
+    },
+    "replay_envelope": {
+      "gradient": true,
+      "diffusivity_fixed": true,
+      "acquisition": {
+        "b_max": 0.0,
+        "ogse_periods": [],
+        "B0_list": [],
+        "bound": "envelope",
+        "name": "zero-gradient",
+        "G_max": 1e-20,
+        "band_hz": 25.0
+      }
+    },
+    "fidelity": {
+      "err_max": 0.0,
+      "floor_max": 0.0,
+      "per_voxel": {
+        "grid": {
+          "shape": [
+            1,
+            1,
+            1
+          ],
+          "voxel_size_m": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "origin_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "isocenter_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "frame": "RAS",
+          "attach": "substrate"
+        },
+        "floor_median": 0.5773502691896257
+      },
+      "battery": {
+        "bvals": [
+          0.0
+        ],
+        "dirs": [
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "ogse_periods": [],
+        "shortd_b": 0.0,
+        "shortd_deltas_frac": [],
+        "delta_frac": 0.1,
+        "Delta_frac": 0.6
+      },
+      "certified": "measured"
+    },
+    "license": "CC0-1.0",
+    "citation": "Synthetic columnar conformance example.",
+    "substrate": {
+      "id": "example/open-medium",
+      "domain": {
+        "box_min": [
+          -2.0,
+          -2.0,
+          -2.0
+        ],
+        "box_max": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "boundary": [
+          "open",
+          "open",
+          "open"
+        ]
+      },
+      "pools": [
+        {
+          "id": 0,
+          "name": "water",
+          "water_fraction": 1.0
+        }
+      ],
+      "walls": [],
+      "seeding": {
+        "pools": [
+          0
+        ]
+      },
+      "validity": {
+        "smallest_feature": 4.0,
+        "tiers": [
+          "gradient"
+        ]
+      },
+      "substrate_spec_version": "0.1"
+    },
+    "columnar": {
+      "band_variance": [
+        [
+          0.09375
+        ],
+        [
+          0.0
+        ],
+        [
+          0.0
+        ]
+      ],
+      "band_variance_max": [
+        [
+          0.09375
+        ],
+        [
+          0.0
+        ],
+        [
+          0.0
+        ]
+      ]
+    }
+  },
+  "columns": {
+    "row_source": {
+      "dtype": "<u4",
+      "shape": [
+        3,
+        2
+      ],
+      "per_row": true,
+      "parts": [
+        {
+          "file": "columns/row_source.safetensors",
+          "rows": [
+            0,
+            3
+          ],
+          "data_offset": 80,
+          "nbytes": 24
+        }
+      ]
+    },
+    "pos_x_ends": {
+      "dtype": "<f4",
+      "shape": [
+        3,
+        2
+      ],
+      "per_row": true,
+      "parts": [
+        {
+          "file": "columns/pos_x_ends.safetensors",
+          "rows": [
+            0,
+            3
+          ],
+          "data_offset": 80,
+          "nbytes": 24
+        }
+      ]
+    },
+    "pos_x_b0": {
+      "dtype": "<f4",
+      "shape": [
+        3,
+        1
+      ],
+      "per_row": true,
+      "parts": [
+        {
+          "file": "columns/pos_x_b0.safetensors",
+          "rows": [
+            0,
+            3
+          ],
+          "data_offset": 72,
+          "nbytes": 12
+        }
+      ]
+    },
+    "pos_y_ends": {
+      "dtype": "<f4",
+      "shape": [
+        3,
+        2
+      ],
+      "per_row": true,
+      "parts": [
+        {
+          "file": "columns/pos_y_ends.safetensors",
+          "rows": [
+            0,
+            3
+          ],
+          "data_offset": 80,
+          "nbytes": 24
+        }
+      ]
+    },
+    "pos_y_b0": {
+      "dtype": "<f4",
+      "shape": [
+        3,
+        1
+      ],
+      "per_row": true,
+      "parts": [
+        {
+          "file": "columns/pos_y_b0.safetensors",
+          "rows": [
+            0,
+            3
+          ],
+          "data_offset": 72,
+          "nbytes": 12
+        }
+      ]
+    },
+    "pos_z_ends": {
+      "dtype": "<f4",
+      "shape": [
+        3,
+        2
+      ],
+      "per_row": true,
+      "parts": [
+        {
+          "file": "columns/pos_z_ends.safetensors",
+          "rows": [
+            0,
+            3
+          ],
+          "data_offset": 80,
+          "nbytes": 24
+        }
+      ]
+    },
+    "pos_z_b0": {
+      "dtype": "<f4",
+      "shape": [
+        3,
+        1
+      ],
+      "per_row": true,
+      "parts": [
+        {
+          "file": "columns/pos_z_b0.safetensors",
+          "rows": [
+            0,
+            3
+          ],
+          "data_offset": 72,
+          "nbytes": 12
+        }
+      ]
+    }
+  },
+  "shards": [
+    {
+      "place": 0,
+      "id": "example/shard-0",
+      "file": "shard-0.rpk",
+      "seed": 1,
+      "n_walkers": 1,
+      "bytes": 1988,
+      "sha256": "d136500177f077916641193f11bb8d4d7167f5839da1e09da6db5ec9c2a367be",
+      "tensors": {
+        "pos_x": "472171fafdf915b610f2c7b2b95aa4f798779cb8c29c5f0e149c11942adf6632",
+        "pos_y": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b",
+        "pos_z": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b"
+      }
+    },
+    {
+      "place": 1,
+      "id": "example/shard-1",
+      "file": "shard-1.rpk",
+      "seed": 2,
+      "n_walkers": 1,
+      "bytes": 1988,
+      "sha256": "3d78a01d2965b3b20bcbfdc97adcabb560a354647f9d8e1a939b4441f969575d",
+      "tensors": {
+        "pos_x": "935213b8cc449d8ca5b7f811463fa367e9cd8acc219d4207c4e20f45e546c3c2",
+        "pos_y": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b",
+        "pos_z": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b"
+      }
+    },
+    {
+      "place": 2,
+      "id": "example/shard-2",
+      "file": "shard-2.rpk",
+      "seed": 3,
+      "n_walkers": 1,
+      "bytes": 1988,
+      "sha256": "c014218f26b92c6187382e5e3fd90c37d6658597a262939454af11e59731d0c0",
+      "tensors": {
+        "pos_x": "0e99ecf6cb6d19385c42b5f2ae11772db936fce1bfd50ba87e2b135d0b9d9aa2",
+        "pos_y": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b",
+        "pos_z": "15ec7bf0b50732b49f8228e07d24365338f9e3ab994b00af08e5a3bffe55fd8b"
+      }
+    }
+  ]
+}

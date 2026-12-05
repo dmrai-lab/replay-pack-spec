@@ -1,0 +1,357 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dmrai.org/schema/certificate.schema.json",
+  "title": "Replay pack voxel-bound object certificate",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule",
+    "object_manifest_sha256",
+    "holds",
+    "placements",
+    "read_groups",
+    "figures",
+    "members",
+    "shard_sums"
+  ],
+  "properties": {
+    "format": {
+      "const": "certificate/1",
+      "default": "certificate/1"
+    },
+    "rule": {
+      "const": "voxel_se_Vv/1"
+    },
+    "object_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+    },
+    "holds": {
+      "type": "boolean"
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "read_groups": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "full"
+      ],
+      "properties": {
+        "full": {
+          "$ref": "#/$defs/read_group"
+        },
+        "prefix": {
+          "$ref": "#/$defs/read_group"
+        }
+      }
+    },
+    "figures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "err_max",
+        "floor_max",
+        "per_voxel",
+        "terms",
+        "n_shards",
+        "n_walkers",
+        "sd_limit",
+        "codec_cap",
+        "voxel"
+      ],
+      "properties": {
+        "err_max": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1.7976931348623157e+308
+        },
+        "floor_max": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1.7976931348623157e+308
+        },
+        "per_voxel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "grid",
+            "floor_median"
+          ],
+          "properties": {
+            "grid": {
+              "$ref": "https://dmrai.org/schema/rpk_metadata.schema.json#/$defs/grid"
+            },
+            "floor_median": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1.7976931348623157e+308
+            }
+          }
+        },
+        "terms": {
+          "$ref": "https://dmrai.org/schema/rpk_metadata.schema.json#/properties/fidelity/properties/terms"
+        },
+        "n_shards": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "n_walkers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "err_truncation": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1.7976931348623157e+308
+        },
+        "sd_limit": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1.7976931348623157e+308
+        },
+        "codec_cap": {
+          "type": "number",
+          "maximum": 1.7976931348623157e+308,
+          "minimum": 0
+        },
+        "voxel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "full"
+          ],
+          "properties": {
+            "full": {
+              "$ref": "#/$defs/voxel_group"
+            },
+            "prefix": {
+              "$ref": "#/$defs/voxel_group"
+            }
+          }
+        }
+      }
+    },
+    "members": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "prefixItems": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/member"
+            },
+            {
+              "properties": {
+                "file": {
+                  "const": "partition.json"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/member"
+            },
+            {
+              "properties": {
+                "file": {
+                  "const": "voxel-bound.npz"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/member"
+          },
+          {
+            "properties": {
+              "file": {
+                "pattern": "^voxel-sums/s[0-9]{6}\\.npz(?![\\s\\S])"
+              },
+              "bytes": {
+                "maximum": 5000000000
+              }
+            }
+          }
+        ]
+      }
+    },
+    "shard_sums": {
+      "enum": [
+        "included",
+        "aggregate-only-size",
+        "aggregate-only-unverified"
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "shard_sums": {
+        "const": "included"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "members": {
+        "minItems": 3
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "members": {
+        "maxItems": 2
+      }
+    }
+  },
+  "$defs": {
+    "member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "bytes",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        }
+      }
+    },
+    "read_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "duration_s",
+        "read_labels"
+      ],
+      "properties": {
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1.7976931348623157e+308
+        },
+        "read_labels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "voxel_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "worst_floor",
+        "worst_sd",
+        "bound_max",
+        "khat_max",
+        "above_se",
+        "cell_floor_max",
+        "cell_bound_max",
+        "cell_khat_max"
+      ],
+      "properties": {
+        "worst_floor": {
+          "type": "number",
+          "maximum": 1.7976931348623157e+308,
+          "minimum": 0
+        },
+        "worst_sd": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sd_v", "placement", "voxel"],
+          "properties": {
+            "sd_v": {
+              "type": "number",
+              "maximum": 1.7976931348623157e+308,
+              "minimum": 0
+            },
+            "placement": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "voxel": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "bound_max": {
+          "type": "number",
+          "maximum": 1.7976931348623157e+308,
+          "minimum": 0
+        },
+        "khat_max": {
+          "anyOf": [
+            {
+              "type": "number",
+              "maximum": 1.7976931348623157e+308,
+              "minimum": -1.7976931348623157e+308
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "above_se": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cell_floor_max": {
+          "type": "number",
+          "maximum": 1.7976931348623157e+308,
+          "minimum": 0
+        },
+        "cell_bound_max": {
+          "type": "number",
+          "maximum": 1.7976931348623157e+308,
+          "minimum": 0
+        },
+        "cell_khat_max": {
+          "anyOf": [
+            {
+              "type": "number",
+              "maximum": 1.7976931348623157e+308,
+              "minimum": -1.7976931348623157e+308
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

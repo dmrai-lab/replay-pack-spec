@@ -1,0 +1,53 @@
+{
+  "format": "shard_set/1",
+  "n_rows": 3,
+  "grid": {
+    "shape": [
+      1,
+      1,
+      1
+    ],
+    "voxel_size_m": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "origin_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "isocenter_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "frame": "RAS",
+    "attach": "substrate"
+  },
+  "band_groups": [
+    1
+  ],
+  "path_groups": [],
+  "rows": [
+    {
+      "ijk": [
+        0,
+        0,
+        0
+      ],
+      "start": 0,
+      "end": 3,
+      "sub": [
+        0,
+        1,
+        3
+      ]
+    }
+  ],
+  "sub": [
+    2,
+    1,
+    1
+  ]
+}

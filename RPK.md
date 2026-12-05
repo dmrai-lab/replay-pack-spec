@@ -42,7 +42,7 @@ Producing a converged random walk through realistic microstructure is the expens
 - **Walker / spin.** One random-walk realization. Index `i ∈ [0, N_w)`.
 - **Trajectory.** The position of a walker as a function of time on `[0, T_max]`: `r_i(t)`.
 - **Running integral.** The function `I(t)` of a walker that a channel stores: the position `r(t)`, the cumulative boundary local time, the integral of the sampled field (§9.5.2).
-- **Band.** One coefficient `β_k` of a running integral on the sine basis of §9.5.3. A pack stores `K` of them per axis or component, beside the two exact endpoints.
+- **Band.** One coefficient `β_k` of a running integral on the sine basis of §9.5.3. A pack stores `K` of them per axis or component, beside the start and displacement (§9.5.2).
 - **Block.** The length `h` over which the producer summed a channel's increments while the walk ran, with the moment order `m` it kept within a block (§9.5.5).
 - **Channel.** A named array in the pack (e.g. `positions`, `compartment`). Some are REQUIRED, most OPTIONAL.
 - **Replay knob.** A physical parameter applied *at replay time* — gradient waveform `G(t)`, static field `B0`, substrate orientation, `T2`/`T1`, surface relaxivity `ρ`, susceptibility, and the bound-pool relaxation/off-resonance of magnetization transfer. Knobs are **not** stored per value; they parameterize the replay operation.
@@ -53,6 +53,10 @@ Producing a converged random walk through realistic microstructure is the expens
 - **Codec.** A per-channel **storage** encoding of a channel (§9.4): the band tensors, the static label or event list of the occupancy, the field modes.
 - **MC noise floor.** The irreducible variance of a finite-`N_w` ensemble estimate; the reference against which a pack's error is judged (§9.4).
 - **Shard.** One pack among several that walk the *same* substrate/physics with *different* seeds; their walker ensembles combine into a larger effective ensemble (§3, additive property).
+- **Trial record.** The per-walker record of the walk's membrane trials -- the crossings granted and the trial modes per object and time band -- with the reference permeabilities the walkers were walked at: the C5 channel `permeability_weights` (§7.1).
+- **Weighted read.** A replay of the stored walk at a permeability other than the one a walker was walked at, each walker weighted by the likelihood ratio its trial record gives (§6.9).
+- **Columnar object.** A pack as published for reading by byte range: its rows in columns, one file per column part, beside its metadata, its index and its trial record (§12.1).
+- **Certificate member.** A file published beside a pack that states or re-derives its certificate: `certificate.json`, the folded arrays and the partition (§11.3).
 
 ---
 
@@ -68,7 +72,7 @@ All of those quantities enter the *signal* only through a phase or a (log-)weigh
 
 Three consequences are used throughout:
 
-- **(TE-prefix property.)** A walk stored to `T_max` contains every shorter echo time as a leading prefix: the walk on `[0, TE']`, `TE' ≤ T_max`, is a valid, converged walk to `TE'`. A replayer MAY read it directly from the bands (§9.5.4). Two consequences for a replayer and a producer. **An acquisition ends at its echo:** every replay operation of §6 -- the gradient phase, the relaxation and surface sums, the field gate -- is evaluated over the acquisition's own duration, and a walk stored beyond a shorter acquisition's echo contributes nothing to that acquisition (a 10 ms spin echo on a 20 ms pack carries `exp(-10 ms / T2)`, never `exp(-20 ms / T2)`). **A band-limited prefix is a re-encoding**, not a slice: a truncated representation (§9) stores `K` temporal modes over `T_max`, so its prefix to `TE'` is the decoded channels cut at `TE'` and re-projected onto `K'` modes, starting from `K' = ⌈K · TE' / T_max⌉` -- the same **bands per second** (§9.4 rule 6) -- and certified as any lossy pack is (rule 4), against the parent's decoded prefix. The certificate decides, not the ratio: the truncation error of a pinned residual has a floor in the band count that does not shrink with the duration, so a producer raises `K'` (up to the parent's `K`) until the certificate passes and records every band tried (reference measurement: a 100 ms walk at `K = 48` prefixes to 25 ms at `K' = 12` but needs `K' = 12`, not 6, at 12.5 ms). The child MUST name its parent in `provenance.prefix` (the parent's `id` and content digest, `T_max`, `K`, and the cut `TE'`, `K'`), and a child whose certificate fails MUST be refused rather than written.
+- **(TE-prefix property.)** A walk stored to `T_max` contains every shorter echo time as a leading prefix: the walk on `[0, TE']`, `TE' ≤ T_max`, is a valid, converged walk to `TE'`. A replayer MAY read it directly from the bands (§9.5.4). Two consequences for a replayer and a producer. **An acquisition ends at its echo:** every replay operation of §6 -- the gradient phase, the relaxation and surface sums, the field gate -- is evaluated over the acquisition's own duration, and a walk stored beyond a shorter acquisition's echo contributes nothing to its signal integrals (a 10 ms spin echo on a 20 ms pack carries `exp(-10 ms / T2)`, never `exp(-20 ms / T2)`). A C5 read may use trials beyond the echo to complete its last segment; those trials affect likelihood and variance (§7.1.1). **A band-limited prefix is a re-encoding**, not a slice: a truncated representation (§9) stores `K` temporal modes over `T_max`, so its prefix to `TE'` is the decoded channels cut at `TE'` and re-projected onto `K'` modes, starting from `K' = ⌈K · TE' / T_max⌉` -- the same **bands per second** (§9.4 rule 6) -- and certified as any lossy pack is (rule 4), against the parent's decoded prefix. The certificate decides, not the ratio: the truncation error of a pinned residual has a floor in the band count that does not shrink with the duration, so a producer raises `K'` (up to the parent's `K`) until the certificate passes and records every band tried (reference measurement: a 100 ms walk at `K = 48` prefixes to 25 ms at `K' = 12` but needs `K' = 12`, not 6, at 12.5 ms). The child MUST name its parent in `provenance.prefix` (the parent's `id` and content digest, `T_max`, `K`, and the cut `TE'`, `K'`), and a child whose certificate fails MUST be refused rather than written.
 - **(Separation of state and knobs.)** A pack stores only *walk state*. It never stores a signal, a b-value, or a waveform. Signals are always derived at replay time.
 - **(Resolution limit.)** The band count `K` sets the temporal bandwidth of every replay: a pack reproduces any `G(t)` whose spectrum lies below `K / (2 · T_max)` hertz (§9.4 rule 6); structure above it was never stored and cannot be replayed. The certificate (§9.5.5) states what the bands beyond `K` and the block quadrature cost.
 - **(Additivity — walkers.)** Because walkers are independent realizations, two packs that share the *same* substrate geometry, diffusivity, duration `T_max`, band count `K`, block `(h, m)` and channel set but use **different seeds** are **shards** of one larger ensemble: a replayer MAY pool them by concatenating their per-walker channels (or averaging their signals weighted by `N_w`), and the pooled MC noise floor falls as `1/√(Σ N_w)`. A bank therefore need not commit to a final `N_w` up front — it MAY publish a first shard and append more later to drive the floor down, with no re-walk and no change to any published shard. Shards MUST agree on the fixed-at-walk-time properties below; only the seed (and hence the walkers) differs.
@@ -79,7 +83,7 @@ The invariant defines the boundary of the format. The following are **fixed at w
 - the **substrate geometry**;
 - the **diffusivity** `D`;†
 - the **random seed**;
-- **membrane permeability / crossing** — a crossing is a per-event random draw that alters the trajectory (§7);
+- **membrane permeability / crossing** — a crossing is a per-event random draw that alters the trajectory (§7). A pack without a trial record serves the one permeability it was walked at (and the pairs of the similarity views, §6.8); a pack with one (C5, §7.1) serves, in addition, any permeability inside its declared range as a **weighted read** of the same walk (§6.9), never as a new trajectory;
 - the **MT binding kinetics** (rate, dwell) — recorded in the C1 `bound` column (§6.5);
 - the **block** `(h, m)` — how the walk was accumulated, which sets the quadrature term of the certificate (§9.5.5).
 
@@ -118,7 +122,7 @@ A custom `x_` channel (§5.2) MUST declare its own unit in metadata.
 | surface relaxivity | `ρ` | metre·s⁻¹ | §6.3 |
 | *(derived)* off-resonance, phase | `Δω`, `φ` | rad·s⁻¹, rad | §6.1, §6.4 |
 
-**The b-value is neither stored nor a replay input.** It is a quantity the *caller* derives from its own `G(t)`; the replay operation (§6.1) consumes `G` directly and never sees a b-value, so no b-value convention is imposed on producers or replayers. A b-value appears in this standard only as the optional human-readable descriptor `replay_envelope.acquisition.b_max`, whose unit is **s·m⁻² (SI, not s·mm⁻²)** for that field alone.
+**The gradient waveform defines the replay.** Replay (§6.1) consumes `G(t)`. Walk channels store no b-value. Acquisition metadata can declare b-values in the envelope and in the certification battery (§9.4), in SI units of s·m⁻².
 
 ### 4.2 Frame and positions
 - **Frame.** Positions are in a fixed **laboratory frame**. Substrate *orientation* is a replay knob applied by rotating the **waveform** (and field direction), never by rotating stored positions (which would invalidate periodic and field-map channels).
@@ -128,13 +132,15 @@ A custom `x_` channel (§5.2) MUST declare its own unit in metadata.
 ### 4.3 Time
 The stored walk is a function of time on `[0, T_max]`, `T_max = walk_params.T_max` (s). There is no save grid: a channel is the function of §9.5.4, and the temporal resolution of a pack is its band `K / (2 · T_max)` (§9.4 rule 6). The integrator's step is a producer concern and is neither stored nor standardized; what is stored of how the walk was accumulated is the block `(h, m)` (§9.5.5).
 
-**Storage windows.** A producer MAY store a walk as `n` consecutive **storage windows** of one duration `T`, consecutive windows sharing their boundary instant, so that `T_max = n T`. A storage window is a unit of storage, not of acquisition: each is encoded on its own (its own endpoints, its own bands) and certified on its own, and the walk is extended (§3, additivity in time), cut to a prefix of whole windows, or joined at a window boundary without re-encoding the others. A pack stored this way declares the window table `walk_params.windows = {n, T, walks}`, `walks` listing the walk runs that produced the windows as `{first, last, seed}` in window indices (a resumed walk adds a run with its own seed); window 0's tensors carry the channel names and window `i ≥ 1`'s the same names under the prefix `s{i}/`, beside the tensors every window shares (the weights, a static label), which appear once; `fidelity.windows` lists each window's certificate (§9.4) and the whole's `fidelity` is the bound over them. A replay of an acquisition spanning several windows is the sum of each window's contraction over the part of the acquisition it holds, the shared boundary instant carrying no weight of its own. A pack without the table is one window, `n = 1`, `T = T_max`; the reference implementation writes the table on every pack.
+**Storage windows.** A producer MAY store a walk as `n` consecutive **storage windows** of one duration `T`, consecutive windows sharing their boundary instant, so that `T_max = n T`. A storage window is a unit of storage, not of acquisition: each is encoded on its own (its own endpoints, its own bands) and certified on its own, and the walk is extended (§3, additivity in time), cut to a prefix of whole windows, or joined at a window boundary without re-encoding the others. A pack stored this way declares the window table `walk_params.windows = {n, T, walks}`, `walks` listing the walk runs that produced the windows as `{first, last, seed}` in window indices (a resumed walk adds a run with its own seed); window 0's tensors carry the channel names and window `i ≥ 1`'s the same names under the prefix `s{i}/`, beside the tensors every window shares (the weights, a static label), which appear once; `fidelity.windows` lists each window's certificate (§9.4) and the whole's `fidelity` is the bound over them. A replay of an acquisition spanning several windows is the sum of each window's contraction over the part of the acquisition it holds, the shared boundary instant carrying no weight of its own. Each run requires `first` and `last` and may state its `seed`. A pack without the table is one window, `n = 1`, `T = T_max`; the reference implementation writes the table on every pack.
 
 ### 4.4 Signal and sign convention
 The canonical signal is complex, `S = ⟨w · e^{+iφ}⟩`, with phase `φ = γ ∫ G·r dt` (§6.1), a **positive** gyromagnetic sign (`γ > 0`), and the `e^{+iφ}` rotation sense. Magnitude DWI is insensitive to this choice, but it is fixed here so the **complex** signal and the susceptibility phase (§6.4) are reproducible across implementations. A real spin-echo value is `|S|` or `⟨w·cos φ⟩`. Averages `⟨·⟩` are weighted means over walkers (weights `w_i`, default `1`).
 
 ### 4.5 Boundary
-`walk_params.boundary` (§10) declares the walk's box: `periodic`, `reflecting` or `finite`; the default is `periodic`. It bounds the envelope (a finite box restricts long-diffusion-time replays). Stored positions are unwrapped either way (§8.2).
+`walk_params.boundary` (§10) declares the walk's box: `periodic`, `reflecting`, `finite` or `periodic_open`; the default is `periodic`. It bounds the envelope (a finite box restricts long-diffusion-time replays). Stored positions are unwrapped in every case (§8.2).
+
+`periodic_open` is a cell periodic along two axes and open along the third: the box of an embedded substrate whose `domain.boundary` is `["periodic", "periodic", "open"]` (SUBSTRATE.md; a packed cell). A walker that leaves through a face of a periodic axis re-enters through the opposite face; along the open axis there is no face, and the substrate (its walls, pools, wall permeabilities and diffusivities) is invariant along that axis, so a walker moves along it without limit. Positions are stored unwrapped on the two periodic axes (§8.2) and are continuous along the open one.
 
 ---
 
@@ -172,8 +178,8 @@ A producer **MAY** define **additional** channels prefixed `x_` (e.g. `x_tempera
 - At every instant the occupancy over all declared pools sums to 1. Columns are the **compact encoding of that joint simplex**, not independent quantities: with a bound occupancy `b` and geometric label `g`, the pool occupancies are `f_bound = b` and `f_g = (1 − b)·[comp = g]`. Replay weights the per-pool rates by them, `R(t) = Σ_c f_c(t) R_c` — which is what makes a geometric label (one-hot) and MT binding (an occupancy on an independent axis) the same object.
 - The `bound` column MUST be `0` or `1`, and at `t = 0` it MUST be the equilibrium occupancy (the walk is pre-burned-in; §8.8).
 - `boundary_local_time` MUST be non-negative and nondecreasing in `t`, and expressed in the `ρ/D = 1` normalization of §6.3.
-- `susc_field_basis` MUST order its component axis (the **last** axis) as `iso_local`, then `iso_P` as `(xx, yy, zz, xy, xz, yz)`, then `aniso_G` in the same six-component order — so that slices `[..., 1:7]` and `[..., 7:13]` contract directly against `Q(H)` as written in §6.4.1. A substrate with no anisotropic source stores an all-zero `aniso_G` block.
-- `susc_field_basis` carries **12 degrees of freedom and stores 12 components**: the dipole kernel is traceless (the trace of the field tensor is the Laplacian of `1/r`, zero away from the source and the local term at it), so `iso_P_xx + iso_P_yy + iso_P_zz = 3 · iso_local` exactly in the continuum, for every source geometry. `iso_P_zz` is therefore NOT stored: the stored component set is `iso_local`, `iso_P (xx, yy, xy, xz, yz)`, `aniso_G (6)`, in that order, and a reader forms `iso_P_zz = 3 · iso_local − iso_P_xx − iso_P_yy` before the `Q(H)` contraction of §6.4.1. A pack carrying an `iso_P_zz` component is refused by name. A producer whose numerics break the identity (independent rounding of a stored field grid, a k-space window applied to `iso_P` but not to `iso_local`) states the residual it measured under `trace_residual` as a diagnostic; the identity itself is exact by construction of the stored set. A substrate with no anisotropic source does not store the `aniso_G` block; a component that is zero for every walker is not stored and is named under `zero_components`; a reader returns the §5.3 order with every omitted component as zero.
+- `susc_field_basis` MUST order its component axis (the **last** axis) after decoding as `iso_local`, then `iso_P` as `(xx, yy, zz, xy, xz, yz)`, then `aniso_G` in the same six-component order — so that slices `[..., 1:7]` and `[..., 7:13]` contract directly against `Q(H)` as written in §6.4.1. The decoded `aniso_G` block is zero for a substrate with no anisotropic source.
+- `susc_field_basis` has **12 degrees of freedom** and stores up to 12 components: the dipole kernel is traceless (the trace of the field tensor is the Laplacian of `1/r`, zero away from the source and the local term at it), so `iso_P_xx + iso_P_yy + iso_P_zz = 3 · iso_local` exactly in the continuum, for every source geometry. `iso_P_zz` is therefore NOT stored: the stored component set is `iso_local`, `iso_P (xx, yy, xy, xz, yz)`, `aniso_G (6)`, in that order, and a reader forms `iso_P_zz = 3 · iso_local − iso_P_xx − iso_P_yy` before the `Q(H)` contraction of §6.4.1. A pack carrying an `iso_P_zz` component is refused by name. A producer whose numerics break the identity (independent rounding of a stored field grid, a k-space window applied to `iso_P` but not to `iso_local`) states the residual it measured under `trace_residual` as a diagnostic; the identity itself is exact by construction of the stored set. A substrate with no anisotropic source does not store the `aniso_G` block; a component that is zero for every walker is not stored and is named under `zero_components`; a reader returns the §5.3 order with every omitted component as zero.
 
 ---
 
@@ -215,7 +221,7 @@ With per-compartment transverse/longitudinal rates and the `compartment` channel
 log W_i = − ∫₀^{T_e} [ χ(t) / T2[c_i(t)]  +  (1 − χ(t)) / T1[c_i(t)] ] dt
 ```
 
-where `χ(t) ∈ {0,1}` encodes transverse vs longitudinal periods of the sequence (a spin-echo is transverse throughout its encoding). The integral is exact over the runs of the occupancy (§9.5.7) and the pieces of `χ`. The relaxation-weighted signal replaces `w_i → w_i · W_i` in §6.1. `T2[·]`, `T1[·]` are replay knobs supplied by the caller, whose default MAY be the nominal values of the embedded substrate specification (§8.5).
+where `χ(t) ∈ {0,1}` encodes transverse vs longitudinal periods of the sequence (a spin-echo is transverse throughout its encoding). The integral is exact over the runs of the occupancy (§9.5.7) and the pieces of `χ`. For the relaxation-weighted signal, multiply the numerator contributions of §6.1 by `W_i` and retain the denominator `Σ_i w_i`. `T2[·]`, `T1[·]` are replay knobs supplied by the caller, whose default MAY be the nominal values of the embedded substrate specification (§8.5).
 
 ### 6.3 Surface relaxivity (Surface tier)
 
@@ -267,7 +273,7 @@ With the C1 `bound` occupancy column `b_i(t)` (§5.2), replay blends per-step re
 
 #### 6.5.1 Parametric two-pool MT (mean-field representation)
 
-The emergent representation above requires the `bound` occupancy column, which a producer obtains from a binding walk that resolves near-wall motion at a fine sub-step. On sub-micron restricting features that sub-step makes the binding walk intractable. A producer MAY therefore declare C4 in a **mean-field two-pool** form instead: rather than a per-walker channel, it stores a small **pool descriptor** in metadata `mt` (§10) — the bound-pool fraction `f_b`, the forward exchange rate `k_f`, and the bound-pool relaxation `(T2_b, T1_b)` — derived from the substrate's myelin **surface-to-volume ratio** `S/V` (with the binding reactivity `κ` and dwell `τ`): `k_f = κ·S/V`, `f_b = k_f·τ / (1 + k_f·τ)`. These are **fixed-at-walk-time geometry/tissue properties** (like `D`), not knobs.
+The emergent representation above requires the `bound` occupancy column, which a producer obtains from a binding walk that resolves near-wall motion at a fine sub-step. On sub-micron restricting features that sub-step makes the binding walk intractable. A producer MAY therefore declare C4 in a **mean-field two-pool** form instead: rather than a per-walker channel, it stores a small **pool descriptor** in metadata `mt` (§10) — the bound-pool fraction `f_b`, forward exchange rate `k_f` and surface-to-volume ratio `S/V` — derived from the substrate's myelin **surface-to-volume ratio** `S/V` (with the binding reactivity `κ` and dwell `τ`): `k_f = κ·S/V`, `f_b = k_f·τ / (1 + k_f·τ)`. These are **fixed-at-walk-time geometry/tissue properties** (like `D`), not knobs.
 
 At replay the observable free-pool signal follows the two-pool **Bloch–McConnell** equations under an RF saturation of nutation `w1` and offset `Δ` for duration `t_sat`; a replayer offering this representation MUST expose at least the **Z-spectrum** (free-pool `M_z` vs `Δ`) and the derived **MT ratio**. RF offset, power, and duration are the replay knobs, and so are the bound pool's `T2_bound` / `T1_bound`: the descriptor stores what the walk fixed (`f_bound`, `k_forward`, `S_over_V`) and no relaxation time. This form is validated to reproduce the emergent equilibrium `f_b` (the mean matches `κ·S/V·τ`), but it deliberately does **not** model the binding↔diffusion coupling the emergent walk captures — a bound spin's frozen path — so it is the correct choice for MT saturation / qMT observables and **not** for diffusion–MT coupling. The two are the mean-field and emergent forms of the **same C4 tier**; a pack declares exactly one.
 
@@ -314,13 +320,106 @@ A pack is walked at one diffusivity `D`, one set of wall rates (permeability, su
 - **In space (`s = L' / L`, both directions).** Every stored length times `s` -- the positions, the boundary local time (§6.3), the field basis's grid metadata `field_grid` (origin and voxel size, §6.4.1), the embedded substrate's lengths -- is the walk at `s^2 D` with every wall rate at `s` times the walked value; the block, the duration, the gates, the occupancy and the field values stay (a dipole field depends on shape, not size). The gradient phase of the view at `G` is the stored walk's at `s G` (§6.1), and the surface term at `rho` is the stored walk's at `rho / s`. The certificate was measured over the battery up to `replay_envelope.acquisition.b_max`, so the view's envelope is `b_max / s^2` (and `tissue.rho2_over_D_max / s`), which it MUST state and MUST hold its replays to (§11).
 - **Composed.** A target `(L', D', T')` is reached from the walk `(L, D, T_max)` by the space view then the time view when `D' / L'^2 >= D / L^2` and `D' T' / L'^2 <= D T_max / L^2`; the prefix property (§3) serves a shorter acquisition.
 
+### 6.9 Weighted read at another permeability (Trial-record tier, normative)
+
+A pack that carries a trial record (C5, §7.1) serves a permeability other than the one each walker was walked at by a **weighted read** of the same stored walk: every operation of §6.1–§6.5 is evaluated on the stored channels exactly as a plain replay evaluates it, with the caller's other knobs, and each walker enters the ensemble mean with a likelihood weight `W_i` formed from its trial record. A pack without a trial record has no weighted read: a request for one is refused by name (`weights_column_absent`) and the pack serves the permeability it was walked at by its plain replay.
+
+**The law the record presumes.** A permeability `κ` (m/s) is read in the record's units, `κ* = κ · ℓ / D`, with `ℓ` the record's unit of length (`length_m`, m) and `D` the pack's `walk_params.diffusivity`; a pack that records no diffusivity has no weighted read. The walk met the membranes of its objects in **trials**: at a trial of unit overshoot `u` (dimensionless, in units of `ℓ`, `0 ≤ u ≤ u_max`) a walker at permeability `κ*` crosses with probability `κ* u / (1 + κ* u)` and is reflected otherwise, and the walk's draws of step direction and length do not depend on `κ*`. A producer whose permeable rule is not of this form MUST NOT write a trial record. Under it, the probability of a stored path at a permeability table `κ*_c`, one value per **cell** `c = (object, band)` (§7.1.1), is, up to factors that do not depend on the permeability,
+
+```
+q_κ(path) = Π_c (κ*_c)^{N_c} · Π_{trials t in c} 1 / (1 + κ*_c u_t) ,
+```
+
+`N_c` the crossings the path was granted in cell `c`.
+
+**The trial modes.** With `t = 2 u / u_max − 1` and `T_j` the Chebyshev polynomials of the first kind, a cell stores the crossings `N_c` and the first `M` trial modes `S_{c,j} = Σ_{trials in c} u · T_j(t)`, `j = 0 … M − 1` (`S_0` the sum of the overshoots). They do not depend on any permeability, and
+
+```
+log Π_{trials in c} (1 + κ* u) = Σ_{j ≥ 0} c_j(κ*) · S_{c,j} ,
+c_0(κ*) = 2 ( sqrt(1 + κ* u_max) − 1 ) / u_max ,
+c_j(κ*) = 2 (−1)^j ∫_0^{κ*} β(k)^j (1 + k u_max)^{−1/2} dk   (j ≥ 1),     β(k) = (k u_max / 2) / (1 + k u_max / 2 + sqrt(1 + k u_max)) ,
+```
+
+exactly, the series converging at the rate `β(κ*)^j < 1`. The coefficients are functions of the permeability alone.
+
+**One cell, one reference.** The log ratio of the path's law at a target `κ*_t` to its law at a reference `κ*_r`, over cell `c`, is
+
+```
+log (q_t / q_r)_c = N_c · log(κ*_t / κ*_r) + Σ_{j < M} ( c_j(κ*_r) − c_j(κ*_t) ) · S_{c,j} ,
+```
+
+with `N_c · log(…) = 0` where `N_c = 0`. A crossing in a cell with zero permeability makes that component's likelihood zero. Refuse `weights_reference_path_impossible` if the complete reference mixture has zero likelihood for the path. A zero target likelihood gives zero weight for a path with positive reference likelihood. The modes beyond `M` move a cell's log ratio by at most `(S_{c,0} + step_0) · 2 |∫_{κ*_t}^{κ*_r} β(k)^M / ((1 − β(k)) sqrt(1 + k u_max)) dk|` (`step_0` the level's rounding step of `S_0`, §7.1.2): the **truncation bound**, summed over a walker's cells.
+
+**The reference density.** Each walker was walked at a rung of its design's reference (§7.1.4). The weight's denominator is the density of the pack's whole reference, the same for every walker:
+
+```
+m(path)   = Σ_d s_d · m_d(path) ,
+m_d(path) = Σ_k f_{d,k} · q_{R_d[k, ·]}(path)                       (kind "walker": one rung for every object),
+m_d(path) = Π_o Σ_k f_{d,k} · q_{R_d[k, o]}(path's cells of object o)   (kind "walker_object": a rung per object),
+```
+
+with `R_d` the design's rung table (`K × n_objects`, in `κ*`), `f_d` its fractions and `s_d` its share of the pack's walkers; designs that state the same `kind`, the same rung table and the same fractions are one density at the sum of their shares. The weight of walker `i` is
+
+```
+W_i = q_t(path_i) / m(path_i) ,      E_m[ W F ] = E_t[ F ]  for every path functional F,   E_m[ W ] = 1 ,
+```
+
+formed in the log domain from the cells' log ratios. It is a function of the walker's own trial record and of the reference's densities and shares alone, never of the walker's index or of the rung it was walked at; a walker with no trial has `W_i = 1`.
+
+**The estimate.** Let `F_i` be walker `i`'s contribution to the plain replay of §6 at the caller's other knobs (its spin weight and relaxation weight times its phase factor, scaled so that `mean_i F_i` is the plain replay's signal). The weighted read of a measurement is the control-variate estimate
+
+```
+Ŝ = mean_i( W_i F_i ) − β · ( mean_i W_i − 1 ),        β = Σ_i W_i F_i / Σ_i W_i ,
+```
+
+taken separately on the real and the imaginary part of the complex signal (§4.4); its standard error is that of `W_i (F_i − β)`, stratified by the walkers' start pools where the read is so stratified. A **per-voxel** weighted read is the same estimate over the walkers that started in the voxel (RPH.md §9.1), each voxel normalised by its own walkers; the cell's read is recovered from the voxels' complex reads as `Σ_v S_v Ŝ_v / T`, with `S_v = Σ_{i in v} W_i · mean_{i in v}(w_i)` and `T = Σ_i W_i · mean_i(w_i)`.
+
+**What a read states.** A weighted read MUST state, beside its value, its standard error, its truncation bound and the bound of its rounding (the stored modes are stochastically rounded, §7.1.2: the log ratio's rounding error `e` per cell obeys `E[exp(τ e)] ≤ exp(τ² B)`, `B = Σ_j a_j² step_j² / 8`, `a_j = c_j(κ*_r) − c_j(κ*_t)`); a read whose truncation or rounding bound exceeds the caller's share of the standard error is served with that bound stated, never silently. It MUST be refused by name, rather than returned, where:
+
+| refusal | condition |
+|---|---|
+| `weights_column_absent` | the pack carries no trial record |
+| `weights_reference_path_impossible` | a walker was granted a crossing in a cell where every density of the reference has permeability 0 |
+| `weights_reference_zero_for_ratio` | the variance predictor divides by a reference permeability of 0 |
+| `weights_reference_impermeable` | every rung of the reference is 0 and a target in the decoded segments is positive |
+| `weights_all_weights_zero` | every walker's weight is 0: no stored path has the target's law |
+| `weights_level_too_coarse` | no level the pack carries resolves both the target and the reference (§7.1.1) |
+| `weights_band_straddled` | the target changes inside a stored band |
+| `weights_horizon_beyond_column` | the read lasts longer than the record's band edges cover |
+| `weights_variance_exceeds_budget` | the predicted variance factor `V` of the read exceeds the caller's budget |
+| `weights_budget_beyond_validated_range` | the caller's budget exceeds 10, the largest at which the predictor is validated |
+| `weights_tail_too_heavy` | the generalized-Pareto shape `k̂` of the read's largest weights exceeds `min(1 − 1/log10 S, 0.7)` for its `S` weights |
+| `weights_tail_sample_too_small` | the read holds fewer than 10 weights: it has no tail diagnostic |
+| `weights_walker_off_grid` | a per-voxel read: a walker started in no voxel of the grid |
+| `weights_voxel_without_walkers` | a per-voxel read: a voxel holds no walker |
+| `weights_voxel_too_few_walkers` | a per-voxel read: a voxel, or a start pool of a voxel, holds one walker |
+| `finish_target_changes_in_block` | a finish (below): a target changes in time over the bands read |
+| `finish_targets_at_different_levels` | a finish (below): the targets asked for together are served by different levels |
+
+A regular weighted read checks stored path integrity first. A granted
+crossing impossible under every design gives `weights_reference_path_impossible`,
+even when every rung is zero. When the stored paths are possible, a
+positive target with an entirely zero reference gives
+`weights_reference_impermeable`. This check completes after walker
+batches have been processed and their workers joined. The variance
+predictor, when evaluated, gives `weights_reference_zero_for_ratio` for a
+zero denominator. It does not substitute a finite ratio. In the numerical
+plan, an unsupported requested variance budget outranks predicted variance,
+which in turn outranks `weights_all_weights_zero`.
+
+A served read carries a flag where its mean weight differs from 1 by more than 4 of its own standard errors, where `k̂` exceeds 0.5, where the largest weights are equal (no tail is fitted), where `β` is fitted in sample, and where its truncation or rounding bound exceeds its share. The variance factor `V` is predicted from the read's own trial modes, not from the sample's second moment, which under-reads an unsampled tail; the predictor is the reference implementation's. Numerical refusals based on variance, truncation or rounding bounds can differ across implementations that use different estimators of those terms. A per-voxel read in which any voxel is refused is refused as a whole, naming every refused voxel. When several numerical refusal names apply to different voxels, use the lexicographically first name as the leading diagnostic.
+
+**One pass for many targets.** Where a target is constant in time over the bands a read reaches, the sums of a walker's rows per (walker, object) -- the crossings, the modes and the rows' count -- are target-free, and the log weight of every target is `Q(target) − L`, `L = logsumexp_d (log s_d + G_d)` target-free: a reader MAY form them so (the **finish**), and its weights equal the row read's to floating-point rounding. It is refused (`finish_target_changes_in_block`) where a target changes in time over the bands read, and targets that different levels serve are not finished together (`finish_targets_at_different_levels`).
+
+**Not served.** A time-switched (epoch) reference design (`weights_epoch_design_not_read`) and magnetisation transfer with a time-varying permeability (`weights_mt_time_varying_not_read` on a weighted signal request for a C4 pack if any row of the submitted band table differs from its first row). A weighted read MUST use the walked time and length scales. A replayer MUST report `weights_similarity_view_not_read` if a request combines a target permeability with a diffusivity or permeability for a similarity view (§6.8), or if the pack is already a time or length view, recorded by `provenance.diffusivity_scaled` or `provenance.length_scaled` (§10). The refusal applies to file, HTTP range, columnar object and per-voxel weighted reads. See §7.1.7 for its precedence.
+
 ---
 
 ## 7. Capability tiers
 
 A producer that models only part of the physics still emits a **fully interoperable** pack; it simply declares fewer tiers. Tiers are **independent** — a pack MAY declare Field without Relaxation.
 
-Tiers are named **`C0`–`C4`** (for *capability*) — deliberately not `T#`, which would collide with the relaxation times `T1`/`T2`. Metadata flags use **explicit, self-describing names** (§10).
+Tiers are named **`C0`–`C5`** (for *capability*) — deliberately not `T#`, which would collide with the relaxation times `T1`/`T2`. Metadata flags use **explicit, self-describing names** (§10).
 
 | Tier | Required channels (beyond `positions`) | Replay unlocked | Metadata flag(s) |
 |---|---|---|---|
@@ -329,10 +428,228 @@ Tiers are named **`C0`–`C4`** (for *capability*) — deliberately not `T#`, wh
 | **C2 Surface** | `boundary_local_time` | §6.3 — any surface relaxivity | `surface_relaxivity: true` |
 | **C3 Field** | `susc_field_basis` (stored as `susc_path_dct` modes; + `delta_chi_a`, `field_grid`, `field_read_interval`) | §6.4 / §6.4.1 — any `B0`, susceptibility, orientation | `field: true` |
 | **C4 Magnetization transfer** | C1 `bound` occupancy column (emergent) **or** parametric `mt{}` pool (§6.5.1) | §6.5 / §6.5.1 — magnetization transfer | `magnetization_transfer: true` |
+| **C5 Trial record** | the trial record `permeability_weights` (§7.1: `wcol_*` streams, `wref_rungs_d*` tables, the header in `compression.channels.permeability_weights` for files or `weights.json` for objects) | §6.9 — a weighted read at any permeability inside the declared range (§7.1.6) | `permeability_weights: true` |
 
 The declared tier set lives in `replay_envelope` (§10). A replayer asked for a knob outside the declared tiers MUST refuse with a clear "capability not present" error, **not** silently return an approximate result (§11, §13).
 
-*On membrane permeability.* Permeability changes the **trajectory** (a crossing is a per-event random draw), so it is not a replay knob: a pack is walked at one permeability, and the only other permeabilities the same walk serves are the pairs `(a D, a kappa)` of the time view and `(s^2 D, s kappa)` of the space view (§6.8), which keep the realised crossing probability per encounter. Any other value requires a new walk. The `0.x` envelope therefore carries no permeability flag; the fixed value the walk used SHOULD be recorded under `provenance` and in the embedded substrate specification.
+Outside C5, this reader ignores a tier flagged `false` even when its channel is stored. Readers SHOULD report the disagreement between the flag and the stored channel. C5 has its own declaration agreement rule (§7.1).
+
+*On membrane permeability.* Permeability changes the **trajectory** (a crossing is a per-event random draw), so it is not a replay knob of the plain replay. **A pack without a trial record** is walked at one permeability, and the only other permeabilities the same walk serves are the pairs `(a D, a kappa)` of the time view and `(s^2 D, s kappa)` of the space view (§6.8), which keep the realised crossing probability per encounter; any other value requires a new walk. **A pack with a trial record** (C5) serves, in addition, any permeability inside its declared range (§7.1.6) as a weighted read of the same paths (§6.9): the trajectories are not changed, each walker's path is re-weighted by the likelihood of its recorded trials at the target. Its paths are a sample of the reference the trial record states, and its certificate covers the declared range only. The C5 flag `permeability_weights` is the envelope's only permeability flag; the fixed value a walk without a trial record used SHOULD be recorded under `provenance` and in the embedded substrate specification.
+
+### 7.1 The trial record (C5)
+
+The trial record is the per-walker record of the walk's membrane trials, stored as the channel `permeability_weights`. A single-file pack states it twice, and both MUST agree: the tier flag `replay_envelope.permeability_weights: true` and the channel block `compression.channels.permeability_weights`; a flag without the block, a block without the flag, a block that lacks a field, a method or codec other than the ones below, fields out of the order a chunk holds them in, a tensor of a level and segment the header names that is missing, or a `wcol_` or `wref_rungs_d` tensor the block does not name, is refused by name (`weights_column_inconsistent`). A pack whose flag is `false` or absent and that carries no such block and no such tensor has no trial record. The record is never one of the pack's walker-leading path arrays: its tensors are byte streams.
+
+The **channel block** is `{method, codec, header, fields, bits, bytes}`: `method` `"weight_column"`, `codec` `"bitshuffle-zlib"` (the registry's codec, CODEC_REGISTRY.md, *Container option: `codec`*), `header` the stored header (§7.1.3), `fields` per level the ordered list of its fields (§7.1.2), `bits` per level and segment one lane per field (8, 16 or 32), and `bytes` per level and segment the length of its stream.
+
+#### 7.1.1 Cells, bands, segments and levels
+
+Time is cut into **bands** by `band_edges`, strictly increasing step indices (a step is `step_s` seconds), band `b` the steps `[band_edges[b], band_edges[b + 1])`; consecutive bands are grouped into **segments** of `bands_per_segment` bands, `n_segments = ⌈n_bands / bands_per_segment⌉`. A **cell** is an (object, band) pair; per walker, the record holds for every cell in which the walker had at least one trial its crossings granted `ng` and its `M = n_modes` trial modes (§6.9). The record stores each segment at up to four **levels**, each holding the sums of the cells over what it does not resolve:
+
+| level | one row per | resolves | serves |
+|---|---|---|---|
+| `walker` | walker (objects and bands of the segment summed) | neither | a target uniform over objects and constant over each segment |
+| `object` | (walker, object met) | objects | a target per object, constant over each segment |
+| `band` | (walker, band with a trial) | bands | a target uniform over objects, any schedule over bands |
+| `cell` | (walker, object met, band with a trial) | both | any target table |
+
+The `walker` level is REQUIRED (it carries the trial counts); the others are OPTIONAL. An empty `levels` object is missing `levels.walker` (`weights_header_field_missing`). A non-object `levels` is invalid (`weights_header_field_invalid`). A read takes the first stored level in `walker`, `object`, `band`, `cell` order that resolves both its target and its reference (a design whose rungs differ between objects, or that draws a rung per object, needs an object-resolving level); a target that changes inside what a level's row sums is refused for that level (`weights_level_too_coarse`), and a read refuses where no level serves.
+
+For a positive read duration `t` in seconds, the reference reader reaches
+`ceil(t / step_s - 10^-9)` steps, using binary64 division and
+subtraction. Refuse when this exceeds the final edge. Only bands whose
+start precedes the requested step count are reached; if the first
+edge is positive, no recorded band covers the steps before it. Decode
+whole segments containing reached bands. The submitted target table
+defines every band in those segments, including the remainder of the
+last partial band and later bands before the segment ends. The stored
+likelihood then uses the complete segment while the signal integrals
+stop at the echo.
+
+#### 7.1.2 Streams, chunks and rounding
+
+**Rounding.** A level states per mode its rounding step `steps[j]` (`M` positive numbers) and `M − 1` predictor coefficients `rho`. Each mode is stored as the integer `q_j = ⌊S_j / step_j + ξ⌋`, `ξ` uniform on `[0, 1)` and independent of everything else (stochastic rounding: `E[q_j step_j | S] = S_j` exactly), and decoded as `S_j = q_j · step_j`. The field `q1` holds `q_0`; for `m ≥ 1` the field `q{m+1}` holds the residual `q_m − ⌊rho[m − 1] · q_0 · step_0 / step_m + 1/2⌋`. A producer whose integer does not fit its lane refuses the write (`weights_codec_lane_overflow`).
+
+**Fields.** Per level, the fields in the order a chunk holds them:
+
+| level | fields |
+|---|---|
+| `walker` | `ng`, `q1` … `qM` |
+| `object` | `count`, `obj`, `ng`, `q1` … `qM` |
+| `band` | `count`, `band`, `ng`, `q1` … `qM` |
+| `cell` | `count`, `obj`, `mask`, `ng`, `q1` … `qM` |
+
+`count` has one entry per walker: its rows (`object`, `band`) or its object groups (`cell`) in the segment. `obj` is the object index, `band` the band's index within its segment, `mask` a group's bands with a trial (bit `b`, least significant first, for band `b` of the segment). At the `walker` level each field has one entry per walker; at `object` and `band` one per row; at `cell`, `obj` and `mask` one per group and `ng`, `q…` one per set bit of the group's mask, groups in order, bits in increasing order. A walker with no trial in a segment has `count = 0` and no row.
+
+**Tensors.** Per (level, segment `s`), the pack holds:
+
+- `wcol_<level>_s<s:03d>` (uint8): the level's fields **chunk-major**. Walkers are cut into **walker chunks** of `chunk_walkers`, chunk `c` the walkers `[c · cw, min((c + 1) · cw, N_w))`; piece `(c, f)` -- field `f`'s entries of chunk `c` -- is one chunk of the registry's `bitshuffle-zlib` codec holding those entries as signed integers of the field's lane `bits[level][s][f]`. A piece with no entry (a segment the walk did not reach, a chunk with no row) has no byte.
+- `wcol_<level>_s<s:03d>_chunks` (int64, `n_chunks · F + 1` entries, `F` the level's field count): the byte offset of piece `(c, f)` at entry `c · F + f`; the first entry is 0, the entries do not decrease, and the last is the stream's length, `bytes[level][s]`.
+- for the `walker` level only, `wcol_walker_s<s:03d>_trials` (uint32, `(N_w,)`): each walker's count of trials in segment `s`. A read of the trial counts through a segment the pack does not carry is refused (`weights_trials_absent`), and so is a count tensor not of shape `(N_w,)` (`weights_trials_shape`).
+
+The pack holds each distinct rung table of its designs once, as the float64 tensor `wref_rungs_d<i>` (little-endian, C order, shape `[K, n_objects]`), `i` the table's place among the designs' distinct `rungs_sha256` in the order of their first design. A design whose table the pack does not carry is refused (`weights_rung_table_missing`), and so is a tensor that is not float64, not of the stated shape, or whose SHA-256 is not the stated digest (`weights_rung_table_mismatch`). A stream whose piece holds bytes for a chunk without an entry, or states a lane other than 8, 16 or 32, is refused (`weights_codec_stream_mismatch`).
+
+**C5 byte profile.** Each field piece is a separate zlib stream. For a piece with
+`n > 0` entries and lane width `L` (8, 16 or 32), the decoded values are signed
+integers in `[-2^(L-1), 2^(L-1)-1]`. Map signed `q` to unsigned `2*q` for
+`q >= 0`, or `-2*q-1` otherwise. Pad the unsigned sequence with zeroes to a
+multiple of 4096 entries. Within each 4096-entry block emit planes in order
+from bit 0 to bit `L-1`. Each plane is 512 bytes, with entry `8*i+j` in
+bit `j` of byte `i` (bit 0 least significant). Concatenate the planes in
+block order before deflating. The reader inflates exactly
+`L * 512 * ceil(n/4096)` bytes, reverses the transpose, drops the padding,
+and maps unsigned `u` to `u//2` for even `u` or `-1-u//2` for odd `u`.
+The lane applies to the field, including the 32 planes of a 32-bit lane.
+`chunk_walkers` is a positive walker count and need not be a power of two.
+The 4096-entry padding is internal to each field piece.
+
+Piece cardinality follows the field table. For a walker chunk with walkers
+and zero trials, `walker` still has one zero entry per walker in each field.
+At a sparse level its `count` piece still has one zero per walker, and its
+remaining fields have no entries. A zero-entry piece is represented by equal
+adjacent offsets and occupies zero bytes. The field's declared lane is still
+validated. Offsets and trial counts are unpadded vectors of little-endian
+signed 64-bit and unsigned 32-bit integers, respectively.
+
+For encoding and decoding the predictor, form `rho[m-1] * step[0]` and divide that result by
+`step[m]` before multiplying by `q1`. Then add `0.5` and take the floor.
+Each of these arithmetic operations rounds to binary64, separately. Add
+the predictor back to the stored residual as an integer before multiplying
+by the mode step.
+
+#### 7.1.3 The stored header
+
+The header is self-describing: a read needs it and nothing beside it. Every field is REQUIRED, no other key is allowed, and no field is ever completed from a default; a header that lacks one is refused naming it (`weights_header_field_missing`), and one that holds a key the format does not have or a value that cannot be what it states is refused naming the first such field (`weights_header_field_invalid`).
+
+| field | type | meaning |
+|---|---|---|
+| `n_walkers` | integer ≥ 1 | the record's walkers, the pack's `N_w` |
+| `n_objects` | integer ≥ 1 | the objects whose membranes the walk met; an object index is `0 … n_objects − 1` |
+| `band_edges` | strictly increasing nonnegative integers, at least 2 | the bands' edges in steps |
+| `bands_per_segment` | integer ≥ 1 | bands per segment |
+| `n_segments` | integer ≥ 1 | `⌈(len(band_edges) − 1) / bands_per_segment⌉` |
+| `n_modes` | integer ≥ 1 | `M`, the trial modes per cell |
+| `u_max` | number > 0 | the bound of the unit overshoot `u` |
+| `length_m` | number > 0 | `ℓ`, the unit of `u` in metres (`κ* = κ ℓ / D`) |
+| `step_s` | number > 0 | the seconds one step of `band_edges` is |
+| `chunk_walkers` | integer ≥ 1 | the walkers of a walker chunk |
+| `coin_bits` | integer, 32 … 64 | the producer's declaration of the bits of its trial draw (checked for form, not read) |
+| `p_rel_error` | number in `(0, 1)` | the producer's declared relative error of its trial probability (checked for form, not read) |
+| `bounce_budget` | integer ≥ 1 | the producer's declared reflections per step (checked for form, not read) |
+| `stochastic_rounding` | `{seed}`, `seed` an integer ≥ 0 | the seed of the rounding's `ξ` |
+| `levels` | object over `walker`, `object`, `band`, `cell`; `walker` REQUIRED | per level `{steps, rho}`: `steps` `M` positive numbers, `rho` `M − 1` numbers (§7.1.2) |
+| `sealed_objects` | distinct integers in `[0, n_objects)` | objects the walk held impermeable: every rung is 0 on them |
+| `reference` | `{designs}`, a non-empty list | the reference the walkers were walked at (§7.1.4) |
+
+A design is `{walkers, kind, rungs_shape, rungs_sha256, fractions}` with OPTIONAL `seed` and `rule`, and no other key:
+
+| field | type | meaning |
+|---|---|---|
+| `walkers` | `[start, stop)`, integers | the walkers the design drew; the designs tile `[0, n_walkers)` in order |
+| `kind` | `"walker"` or `"walker_object"` | one rung per walker, or one per (walker, object); `"walker"` when `K = 1` |
+| `rungs_shape` | `[K, n_objects]`, `K ≥ 1` | the shape of the rung table `R` (in `κ*`, finite, non-negative, 0 on the sealed objects) |
+| `rungs_sha256` | 64 lowercase hex digits | SHA-256 of the table's float64 little-endian bytes in C order; one digest is never stated with two shapes |
+| `fractions` | `K` positive numbers summing to 1 (to `1e-9`) | the probability of each rung |
+| `seed` | integer ≥ 0 | the seed of the rung rule; REQUIRED when `K > 1`, absent when `K = 1` |
+| `rule` | object | REQUIRED for `"walker_object"`: exactly `{name: "object_nodes/1", index_first, thresholds}`; OPTIONAL and not read for `"walker"` |
+
+The epoch recognition and refusal rule is in §7.1.7.
+
+#### 7.1.4 The reference designs and the rung rule
+
+A one-rung design always selects rung 0. For a multi-rung design, each walker was walked at a rung of its table: the whole walker at one rung (`"walker"`), or each (walker, object) at its own (`"walker_object"`). Which rung is a pure function of the header and of integers, nothing stored per walker: with `mix` the finaliser of SplitMix64 (`z ^= z >> 30; z *= 0xBF58476D1CE4E5B9; z ^= z >> 27; z *= 0x94D049BB133111EB; z ^= z >> 31`, all arithmetic mod `2^64`) and `G = 0x9E3779B97F4A7C15`,
+
+```
+z = mix(seed);   z = mix(z + G · (w + 1));   [ z = mix(z + G · (o + 1)) for a rung per object ];   u = (z >> 11) · 2^−53 ,
+rung = the first k with u < Σ_{k' ≤ k} f_{k'}   (the last cumulative sum taken as above 1).
+```
+
+For `"walker"`, `w` is the walker's index in the record. For `"walker_object"`, `w` is `rule.index_first + (walker − walkers[0])`, with nonnegative integer `rule.index_first`, `o` the object, and `rule.thresholds` are `K − 1` strictly increasing integers `τ_j` in `(0, 2^53)`, and the design's `fractions` MUST be exactly the masses they realise, `f_j = (τ_j − τ_{j−1}) · 2^−53` (`τ_{−1} = 0`, `τ_{K−1} = 2^53`), bit for bit after parsing the fractions as binary64. A prefix keeps the original indices used to draw the walk and computes read mixture shares from the design counts inside the prefix. A weighted read does not need the rule: its weight is a function of the densities and shares alone (§6.9).
+
+#### 7.1.5 The walker prefix
+
+The first `n` walkers of a record are the bytes `[0, table[⌈n / cw⌉ · F])` of each stream, one range, read with the designs cut to them (a design starting at or after `n` dropped, the last kept one ending at `n`). A read on a prefix of fewer than `N_w` walkers is a fair sample of the walk only if the walkers are stored in random order, which the pack declares as `compression.precision_tiers.walkers_shuffled: true`; a prefix of a pack that does not declare it is refused (`weights_prefix_not_fair`). The producer MUST keep path and trial rows paired to the same walker in the same order. The reader MUST refuse a record of another walker count (`weights_column_inconsistent`). Readers SHOULD authenticate source walker identity even when the counts match.
+
+#### 7.1.6 The declared range
+
+A pack's **declared range** is not a field of its own: it is derived from the stored rung tables. Per object `o`, it is the closed interval
+
+```
+[ κ*_lo(o), κ*_hi(o) ] = [ min_{d, k} R_d[k, o],  max_{d, k} R_d[k, o] ]       (in κ*;  κ = κ* · D / ℓ in m/s),
+```
+
+the hull of every design's rungs at that object, both endpoints included; on a sealed object it is `{0}`. A target is inside the range when, for every object and every band the read reaches, its value lies in that object's interval. The pack's certificate (§11) covers the declared range. A replayer
+SHOULD refuse a target outside the declared range. A served weighted
+signal read MUST flag `weights_target_outside_declared_range` on its
+estimate plans and label those estimates uncertified. This guard covers
+the bands reached by the request. Replayers SHOULD extend the advisory
+to bands in the last decoded segment beyond the requested duration and
+to low-level weights and FINISH outputs.
+
+#### 7.1.7 Refusals of the trial record
+
+The reader applies this refusal order:
+
+1. **Admission (fidelity)** of the pack (§11.2).
+2. **Declared tiers.** Check C5 declaration agreement, then refuse similarity views (`weights_similarity_view_not_read`) before inspecting the stored trial header or checking magnetisation transfer with a time-varying target.
+3. **Declared range** for the requested acquisition and trial horizon. A weighted signal within the time horizon but outside the rung hull follows §7.1.6.
+4. **Shapes and limits** of the request and its descriptors, including required header fields, counts and codec lanes.
+5. **Data integrity**, including table digests, decoded streams and the density of stored paths.
+
+Opening a pack has no acquisition request. After fidelity admission,
+plain file and range opens check C5 flag and channel block agreement,
+including the presence or absence of C5 tensor names as a group. A true
+flag requires an object block and at least one reserved C5 tensor. An
+absent or false flag requires the block and every reserved C5 tensor to be
+absent. An explicit `null` flag or block is malformed. Validation of the
+stored C5 header, the exact tensor inventory, counts and payloads belongs
+to the weighted route. A plain columnar open checks the flag and
+`weights.json` presence and, for C5, requires `certificate.json` to exist.
+
+On a weighted file or range read, validate the stored header needed to
+interpret the trial horizon, then check the horizon before acquisition
+planning (including explicit `K` and `modes`) and before fetching or
+authenticating the rung tables. A bad rung digest is a data integrity
+failure. File and range access to the weight column without a signal
+request validates and authenticates its rungs without a horizon check.
+
+On a columnar C5 open, check the C5 declaration, parse `weights.json`
+and validate its format, method, codec and stored header before checking
+certificate presence. Check index and block descriptors, including trial
+count shape, before authenticating the rung payloads. Rungs are required
+inputs to this open. The certificate body, path tensors, trial counts,
+chunk tables and encoded walker streams are fetched only if needed.
+
+In the stored header, first locate `reference.designs`. If the enclosing
+objects or the design list cannot be read, report their missing or invalid
+field. If the list can be read, scan its object entries in list order for
+the case-sensitive substring `epoch` in `kind` or any design key.
+For a malformed nonstring `kind`, inspect its text representation for
+the marker. A recognized epoch takes precedence over other malformed header
+fields and a missing certificate. For the remaining stored-header checks,
+inspect the rung shapes and digest spellings in design order, then check
+the general header and its nested records. Within a record report required
+keys missing at that check before unexpected keys. An absent or incomplete
+`walker_object` rule is an invalid `rule`. For simultaneous invalid values
+within this structural stage, the specific field reported can vary by
+implementation.
+
+The reader MUST report these refusal names:
+
+| refusal | condition |
+|---|---|
+| `weights_column_inconsistent` | the flag, the channel block and the tensors disagree, the block lacks a field or names another method or codec, a chunk table is not the table of its stream, or the record is not of the pack's walkers (§7.1, §7.1.2, §7.1.5) |
+| `weights_similarity_view_not_read` | a weighted request also specifies a diffusivity or permeability for a similarity view, or the pack already carries a time or length view (§6.8, §6.9) |
+| `weights_header_field_missing` | the header lacks a field, a level lacks `steps` or `rho`, a design lacks a field or `seed` where `K > 1`, or the `walker` level is absent (named) |
+| `weights_header_field_invalid` | a header field holds a value it cannot hold, or the header holds a key the format does not have (the first such field, named) |
+| `weights_epoch_design_not_read` | a design is a time-switched (epoch) reference |
+| `weights_rung_table_missing` | a design states a rung table the pack does not carry |
+| `weights_rung_table_mismatch` | a rung table tensor is not float64, not of the stated shape, or not of the stated SHA-256 |
+| `weights_codec_stream_mismatch` | a piece holds bytes for a chunk without an entry, or a stream states a lane other than 8, 16 or 32 |
+| `weights_codec_lane_overflow` | (producer) an integer does not fit the lane: the write is refused |
+| `weights_trials_absent` | requested trial counts are absent, or the columnar walker-level segment lacks a trial-count descriptor |
+| `weights_trials_shape` | a trial-count array or descriptor differs from the one-dimensional uint32 row shape |
+| `weights_prefix_not_fair` | a read on a walker prefix of a pack that does not declare `walkers_shuffled: true` |
 
 ---
 
@@ -384,7 +701,7 @@ Both are declared in metadata `compression`, both MUST decode to the §5 contrac
 
 ### 9.1 Representation of positions — bands
 
-Positions are stored as the two exact endpoints and `K` bands of the bridge residual on a linear basis, `r = M·c + μ` (a shared basis `M`, per-walker coefficients `c`, §9.5). Because the gradient phase (§6.1) and the separable relaxation/surface log-weights (§6.2–6.3) are **linear** in position, replay is a projection onto `K` coefficients instead of an integral along the path, evaluated without ever reconstructing the trajectory (§6 preamble; mechanics in the registry). The nonlinear operation -- Bloch/MT (§6.5) -- evaluates the function at instants first (§9.5.4).
+Positions are stored as the start and displacement and `K` bands of the bridge residual on a linear basis, `r = M·c + μ` (a shared basis `M`, per-walker coefficients `c`, §9.5). Because the gradient phase (§6.1) and the separable relaxation/surface log-weights (§6.2–6.3) are **linear** in position, replay is a projection onto `K` coefficients instead of an integral along the path, evaluated without ever reconstructing the trajectory (§6 preamble; mechanics in the registry). The nonlinear operation -- Bloch/MT (§6.5) -- evaluates the function at instants first (§9.5.4).
 
 ### 9.2 Exactness and its domain
 
@@ -411,7 +728,7 @@ A conformant representation or codec MUST satisfy six rules:
 3. **Bands are the baseline.** `bridge_dst` is the codec of `positions` and every replayer MUST support it. A channel has no raw form: a pack is bands (§9.5).
 4. **Every pack is self-certified.** A pack is band-limited and accumulated in blocks, so it MUST include a `fidelity` object reporting the maximum replay error over a declared **acquisition battery**, measured against a reference replay of the same acquisition (a per-step accumulation of the same walk, or the forward engine's signal) and against the **split-half Monte-Carlo noise floor** (the ensemble split into two *random* halves -- random because walkers are typically seeded in compartment order). The convention: "lossless to the noise floor" means `err_max ≤ tol · floor_max` (reference `tol = 2`). The battery MUST exercise **every tier the pack declares** -- in particular the *nonlinear* Field (C3) and magnetization-transfer (C4) operations: a truncated linear representation's error on those is generally **larger than, and uncorrelated with,** its error on the gradient phase (§9.2), so a gradient-only battery does not certify them. The certificate's terms are `fidelity.terms` (§9.5.5).
 5. **Capability-narrowing ⇒ declared in the envelope, not in `fidelity`.** Most of a pack's storage costs only accuracy, and rule 4 is the whole story. A truncated representation of a channel that replay consumes **non-linearly** can instead cost *reach* -- leaving some requests unservable at any accuracy -- and `fidelity` cannot express that: an `err_max` measured over a battery that never leaves the retained span reports a small number for a request the pack cannot serve at all. Such a codec MUST declare the resulting limit in `replay_envelope` (§11) as well as its `fidelity`. The registered case is the per-walker Field basis stored as `K` temporal modes, which bounds the servable gate bandwidth rather than the field accuracy (§6.4.1) and declares `replay_envelope.acquisition.max_refocusing_pulses`.
-6. **A temporal band is a frequency.** A codec that stores a channel as `K` temporal modes over the walk's `T_max` resolves that channel up to `K / (2 · T_max)` hertz, and it is that frequency -- not the count `K`, whose meaning changes with every walk length -- that a scanner envelope is compared against and that a prefix (§3) preserves. A pack SHOULD record it as `compression.temporal_bandwidth_hz = K / (2 · T_max)` (§10) -- a reader derives the same number from `K` and `T_max` when it is absent -- and a bank SHOULD request a pack by bands per second. The frequency is the codec's **reach**: a gradient waveform whose spectrum lies below it is inside the retained span. It is not the accuracy for a given waveform -- that is the product of the waveform's out-of-band spectrum with the channel's residual (the walk's own spectrum falls only as `1/m` in mode index), and remains the business of the `fidelity` certificate (rule 4) and of a consumer's per-waveform check.
+6. **A temporal band is a frequency.** A codec that stores a channel as `K` temporal modes over the walk's `T_max` resolves that channel up to `K / (2 · T_max)` hertz, and it is that frequency -- not the count `K`, whose meaning changes with every walk length -- that a scanner envelope is compared against and that a prefix (§3) preserves. A pack SHOULD record it as `compression.temporal_bandwidth_hz = K / (2 · T_max)` (§10) -- a reader derives the same number from `K` and `T_max` when it is absent -- and a bank SHOULD request a pack by bands per second. For windowed storage use that window's `T` and band count in the same formula. The reference envelope planner requests `max(2, ceil(2 f T - 10^-9))` bands for a requested frequency `f`; the two-band minimum is its planning rule and does not change the stored frequency. The frequency is the codec's **reach**: a gradient waveform whose spectrum lies below it is inside the retained span. It is not the accuracy for a given waveform -- that is the product of the waveform's out-of-band spectrum with the channel's residual (the walk's own spectrum falls only as `1/m` in mode index), and remains the business of the `fidelity` certificate (rule 4) and of a consumer's per-waveform check.
 
    **Inherited certification.** Packs that are blocks of one *fill* -- the same substrate, walk parameters, block `(h, m)`, codec and containers, differing only in the walkers they hold -- MAY inherit the battery measurement instead of repeating it: one or more **certifying** packs of the fill carry the measured `fidelity` (`certified: "measured"`); every other pack carries `certified: "inherited"` and `inherited_from {id, err_max, floor_max}` naming a certifying pack, reports that pack's `err_max` (whole and per family and per tier), and reads its **own** split-half `floor_max` -- and, when partitioned, its own per-voxel floors -- over the same battery in the coded domain (the phases from the stored coefficients, no path decoded). A pack whose codec parameters differ from the pack it cites is non-conformant; a pack that inherited a certificate cannot certify another; a bank MAY re-measure any pack.
 
@@ -457,7 +774,15 @@ A band-stored channel stores the coefficients of one **running integral** `I(t)`
 u(t) = I(t) − I(0) − (t/T)·[I(T) − I(0)],        u(0) = u(T) = 0,
 ```
 
-and the stored vector per axis is `[I(0), I(T) − I(0), β_1, …, β_K]`: the two exact endpoints, then `K` bands of `u`.
+and the stored vector per axis is `[I(0), I(T) − I(0), β_1, …, β_K]`: the start and displacement, then `K` bands of `u`. Add the two stored values to recover the final endpoint.
+
+For a position on x with one zero band, this vector uses a nonzero start
+and constant effective gradient. Integrate the linear bridge over the full
+duration, using the gradient sign convention of §6.1.
+
+```json
+{"pos_x_ends": [3.0, 2.0], "pos_x_b0": [0.0], "duration_s": 2.0, "gradient_T_per_m": 1.0, "phase_over_gamma": 8.0}
+```
 
 #### 9.5.3 The sine basis on `[0, T]`
 
@@ -605,7 +930,7 @@ Metadata is a JSON object embedded in the container (§12) and validated by `sch
 ```jsonc
 {
   "rpk_schema_version": "0.4",          // REQUIRED, semver of the container schema
-  "id": "canonical-wm/g070-f055-3T",    // REQUIRED, stable pack identifier
+  "id": "example/wm-cylinders-3T",     // REQUIRED, stable pack identifier
   "walk_params": {                       // REQUIRED
     "n_walkers": 120000,
     "T_max": 0.1,                        // s, the duration of the stored walk (§4.3)
@@ -618,7 +943,9 @@ Metadata is a JSON object embedded in the container (§12) and validated by `sch
             "field": [4.0e-14, 1.0e-14],                //   local_time iff C2, field iff susc_field_basis
             "field_increments": [2.0e-9, 5.0e-10] },     //   Σ (Δb)² per component, iff susc_field_basis
     "field_read_interval": 2.0e-6,       // s; REQUIRED iff susc_field_basis (§9.5.5)
-    "boundary": "periodic",              // OPTIONAL "periodic" | "reflecting" | "finite";
+    "boundary": "periodic",              // OPTIONAL "periodic" | "reflecting" | "finite" |
+                                         //   "periodic_open" (periodic in two axes, open and
+                                         //   invariant along the third) | null;
                                          //   the walk's box (§4.5) + bounds the envelope
                                          //   (a finite box restricts long-diffusion-time replays);
                                          //   default "periodic"
@@ -643,7 +970,10 @@ Metadata is a JSON object embedded in the container (§12) and validated by `sch
                                          //   the NOMINAL tissue values a replayer may choose to apply
   "compression": {                       // REQUIRED — codec descriptor (see CODEC_REGISTRY.md)
     "method": "bridge_dst", "K": 256, "walker_preserving": true,   // the bands of §9.5; no basis key
-    "temporal_bandwidth_hz": 1280.0       // RECOMMENDED — K / (2 T_max): the band as a frequency (§9.4 rule 6)
+    "temporal_bandwidth_hz": 1280.0,      // RECOMMENDED — K / (2 T_max): the band as a frequency (§9.4 rule 6)
+    "channels": { ... },                  // per-channel codec parameters (registry); "permeability_weights"
+                                          //   {method, codec, header, fields, bits, bytes} iff C5 (§7.1)
+    "precision_tiers": { "walkers_shuffled": true }   // OPTIONAL — the walkers are stored in random order (§7.1.5)
   },
   "replay_envelope": {                   // REQUIRED — declared capabilities + domain
     "gradient": true,                    // C0 — always true
@@ -651,6 +981,7 @@ Metadata is a JSON object embedded in the container (§12) and validated by `sch
     "surface_relaxivity": false,         // C2 — any surface relaxivity
     "field": true,                       // C3 — any B0 / susceptibility off-resonance and orientation
     "magnetization_transfer": false,     // C4 — magnetization transfer (vector-Bloch)
+    "permeability_weights": false,       // C5 — the trial record: a weighted read over the declared range (§6.9, §7.1)
     "diffusivity_fixed": true,           // D is a fixed pack property, not a knob
     "acquisition": { "b_max": 3.0e9, "ogse_periods": [], "B0_list": [3.0, 7.0],
                      "field_modes": 32,              // K temporal modes kept for susc_field_basis
@@ -672,17 +1003,22 @@ Metadata is a JSON object embedded in the container (§12) and validated by `sch
       "delta_frac": 0.2, "Delta_frac": 0.5 },
     "certified": "measured",             // "measured" here, or "inherited" from a certifying pack of the same fill
     "inherited_from": null,              //   then {id, err_max, floor_max} of that pack (§9.4 rule 4)
-    "windows": null },                   // OPTIONAL — one certificate per storage window (§4.3); the
+    "windows": null,                     // OPTIONAL — one certificate per storage window (§4.3); the
                                          //   whole's numbers are then the bound over them
+    "per_voxel": {                       // the per-voxel certificate (§11.1); a replayer admits a pack
+      "floor_median": 0.0055,            //   only with both keys (§11.2); REQUIRED on a published pack
+      "grid": { "shape": [10, 10, 1], "voxel_size_m": [2.5e-5, 2.5e-5, 2.5e-4],
+                "origin_m": [-1.1e-4, -1.1e-4, 0.0], "isocenter_m": [0, 0, 0],
+                "frame": "RAS", "attach": "substrate" } } },   //   the partition grid (RPH.md §7, §9)
   "mt": {                                // REQUIRED iff C4 parametric two-pool (§6.5.1); else absent
     "model": "two_pool",                 //   fixed-at-walk-time pool descriptor (not knobs)
     "f_bound": 0.081, "k_forward": 88.3, //   dimensionless, s^-1  (from S/V, kappa, dwell)
     "S_over_V": 4.4e6 },                 //   m^-1, the geometry the pool was derived from
   "provenance": {                        // RECOMMENDED — how the walk was made
-    "generator": "dmipy-sim", "generator_version": "...",
+    "generator": "Walk engine", "generator_version": "...",
     "substrate": {                       // WHAT was walked (descriptive; geometry format is out of scope, §1)
       "representation": "analytical",    //   "analytical" | "mesh" | "voxel" | ...
-      "description": "PackedMyelinatedCylinders, gamma radii, f=0.55",
+      "description": "packed myelinated cylinders, gamma radii, f=0.55",
       "ref": null },                     //   optional URI / DOI / hash of the source substrate
     "permeability": 0.0,                 // the FIXED permeability the walk used (§7), if any
     "diffusivity_scaled": null,          // OPTIONAL: a time view (§6.8): {walked, replayed, a, T_max, permeability}
@@ -696,7 +1032,7 @@ Metadata is a JSON object embedded in the container (§12) and validated by `sch
 }
 ```
 
-Rules: `pack_license` is the licence of the pack file itself, as an SPDX expression, and `pack_license_url` where its full text lives; absent, the pack is distributed under `license`, the source substrate's. `diffusivity` and `seed` are fixed pack properties, not knobs; a similarity view (§6.8) states the diffusivity it realises and records the walked one under `provenance`. `license` records the **source substrate's** license and MUST NOT relicense upstream geometry. Any tier flag set `true` in `replay_envelope` MUST have its channels present (§7) and its `walk_params` fields populated. C3 (`field`) is carried by the `susc_field_basis` channel (+ `walk_params.field_grid`, `field_read_interval`); C4 (`magnetization_transfer`) by the C1 `bound` occupancy column **or** the `mt` pool descriptor, either one satisfying the flag. The envelope flags are `gradient`, `bulk_relaxation`, `surface_relaxivity`, `field`, `magnetization_transfer` and `diffusivity_fixed`, each under that name only. The substrate bank derives its catalog card from `provenance` and the optional Croissant sidecar (§12); the card's layout is the bank's concern, outside this format.
+Rules: `pack_license` is the licence of the pack file itself, as an SPDX expression, and `pack_license_url` where its full text lives; absent, the pack is distributed under `license`, the source substrate's. `diffusivity` and `seed` are fixed pack properties, not knobs; a similarity view (§6.8) states the diffusivity it realises and records the walked one under `provenance`. `license` records the **source substrate's** license and MUST NOT relicense upstream geometry. Any tier flag set `true` in `replay_envelope` MUST have its channels present (§7) and its `walk_params` fields populated. C3 (`field`) is carried by the `susc_field_basis` channel (+ `walk_params.field_grid`, `field_read_interval`); C4 (`magnetization_transfer`) by the C1 `bound` occupancy column **or** the `mt` pool descriptor, either one satisfying the flag. C5 (`permeability_weights`) uses the channel block and tensors of §7.1 for a file and the descriptor and parts of §12.1 for a columnar object. The envelope flags are `gradient`, `bulk_relaxation`, `surface_relaxivity`, `field`, `magnetization_transfer`, `permeability_weights` and `diffusivity_fixed`, each under that name only. The substrate bank derives its catalog card from `provenance` and the optional Croissant sidecar (§12); the card's layout is the bank's concern, outside this format.
 
 ---
 
@@ -704,14 +1040,314 @@ Rules: `pack_license` is the licence of the pack file itself, as an SPDX express
 
 A pack is a **certificate**, not a black box. Two objects make its guarantees explicit:
 
-- **`replay_envelope`** — the *domain of validity*: which tiers, and the acquisition/field range (`b_max`, OGSE periods, `B0_list`, `max_refocusing_pulses`, …) over which the producer stands behind the pack. Its limits have two sources — what the *walk* covers (diffusion time, box size) and what a capability-narrowing codec leaves servable (§9.4 rule 5) — and a replayer treats them identically. A request inside the envelope is guaranteed; a request outside is a *known limit*, and the replayer MUST surface it as such (§13), never silently extrapolate.
+- **`replay_envelope`** — the *domain of validity*: which tiers, and the acquisition/field range (`b_max`, OGSE periods, `B0_list`, `max_refocusing_pulses`, …) over which the producer stands behind the pack. Its limits have two sources — what the *walk* covers (diffusion time, box size) and what a capability-narrowing codec leaves servable (§9.4 rule 5) — and a replayer treats them identically. The replayer MUST refuse a request beyond an enforced gradient, bandwidth or active field limit and refuse an unsupported tier. The replayer SHOULD enforce the other declared acquisition limits, including `b_max` and `ogse_periods` independently on each route. The C5 rung hull follows §7.1.6.
 - **`fidelity`** — the *certified* error of the pack's encoding against the noise floor (§9.4, §9.5.5).
 
 The battery is the stated measurement set, not the domain of validity: `fidelity.battery` records its parameters (§9.4), while the guarantee remains `replay_envelope`. A standalone pack MAY omit `fidelity.battery`; a shard inheriting certification and every pack a merge combines MUST state it. A merge MUST refuse a shard without it. Inherited certificates and merges use the same battery equality rule of §9.4.
 
 The substrate bank (a separate service) accepts a pack by validating it against this specification (§13) and MAY re-measure `fidelity` independently.
 
----
+### 11.1 The per-voxel certificate
+
+A pack read voxel by voxel -- a partition of one walk into the voxels its walkers started in (RPH.md §9) -- is certified per voxel. `fidelity.per_voxel` states it:
+
+| key | type | meaning |
+|---|---|---|
+| `grid` | the grid of RPH.md §7: `shape`, `voxel_size_m`, `origin_m`, `isocenter_m`, `frame`, `attach` | the partition the per-voxel figures were measured on; a walker belongs to the voxel its stored start position falls in (RPH.md §9.1) |
+| `floor_median` | number > 0, in the units of `err_max` | the median, over placements and populated voxels at the pack's full duration as in §11.3, of the voxel's floor `sqrt(Σ_{i in v} W_i²) / Σ_{i in v} W_i` -- its `1 / sqrt(ESS)`, `W_i` the read's weights (§6.9), `1` for a read at the walked permeability, where the floor is `1 / sqrt(n_v)` |
+
+Both keys are REQUIRED when `per_voxel` is present. A producer MAY state further per-voxel figures under it (per-voxel walker counts, floors, variance factors); a reader ignores keys it does not know (§14). `floor_median` is what a per-voxel read is planned against: the tolerance of its band and mode count and the budget of its truncation (§9.4 rule 6). A pack offered for publication MUST state `fidelity.per_voxel`.
+
+### 11.2 Admission
+
+A replayer MUST refuse, by name (`columnar_fidelity_absent`) and before it serves any result, a pack -- a `.rpk` file, a pack read by byte range, or a columnar object (§12.1) -- whose metadata has no `fidelity`, a `fidelity` that is not an object, no `fidelity.per_voxel` object, or a `fidelity.per_voxel` without its `floor_median` or without its `grid` (a `null` value counts as absent). Both keys are checked; neither alone admits a pack.
+
+A caller MAY opt in explicitly to reading such a pack. File and range
+replay plans, views and planned signal reads, including weighted signal
+reads, MUST carry the label `uncertified pack`, exactly that string. An
+admitted columnar object's plans and views MUST carry the same label. The
+columnar opt-in requires a usable grid. A producer SHOULD record a
+missing floor as `{"key": "per_voxel.floor_median", "reason": …}` under
+`fidelity.absent`. A columnar object with a missing floor and no such
+marker is refused even with opt-in. Planning a columnar read with a
+marked absent floor MUST require a positive caller floor
+(`plan_needs_voxel_floor`), including `plan_for_envelope`. The caller
+floor must be finite and greater than zero. A full columnar view of all bands can be read
+with the marker alone. A publication marker uses one object per absent
+key and gives a nonempty string reason. Legacy admission can recognize
+the key without a reason. The opt-in controls serving and labelling;
+publication still requires a valid per-voxel certificate under §11.1. The replayer SHOULD extend the advisory to raw
+arrays, unplanned columnar results and low-level weights and FINISH
+outputs, and SHOULD accept a caller floor on weighted-voxel replay when
+the certificate's floor is absent.
+
+| refusal | condition |
+|---|---|
+| `columnar_fidelity_absent` | the metadata states no `fidelity.per_voxel.floor_median` or no `fidelity.per_voxel.grid`, and the caller did not opt in |
+| `plan_needs_voxel_floor` | a per-voxel read is planned on a pack whose floor is named absent, and the caller states no floor |
+
+### 11.3 The voxel-bound certificate
+
+A published per-voxel object MUST carry `certificate.json`,
+`voxel-bound.npz` and `partition.json`. This release ships the aggregate
+alone. A pack without a per-voxel certificate SHOULD publish its
+certificate sidecar when available.
+
+**Rule `voxel_se_Vv/1`.** Evaluate the scheduled placements of the
+reference mixture separately for the prefix and full-duration weighted
+reads. A placement is one realization of the reference design.
+Within a read group, the weight `W_i` is the likelihood ratio of walker
+`i` at that placement and read end. Each read is one scalar signal
+component `F_i` evaluated from the stored bands and modes. Real and imaginary components of a complex echo occupy
+separate read slots. For each populated start voxel set
+`S0 = Σ W_i`, `S2 = Σ W_i²`, `A1 = Σ W_i F_i`,
+`P2 = Σ W_i² F_i` and `P3 = Σ W_i² F_i²`, using its own walkers.
+The fold uses these expressions:
+
+```text
+R      = A1 / S0
+X      = (P3 - (2.0 * R) * P2) + (R * R) * S2
+se     = sqrt(max(X, 0.0)) / S0
+floor1 = sqrt(S2) / S0
+```
+
+`R` is the self-normalized weighted read, `se` its plug-in standard
+error, and `floor1` the voxel's `1 / sqrt(ESS)`. `khat` is the fitted
+Pareto shape of the voxel's likelihood-weight tail (§6.9). The weights,
+floor and tail are shared across the reads of one group. The predictor
+`V_v_pred` is the mean of the walkers' predicted weight second moments
+from their trial modes. The published `V` and `n_v` give
+`sd_v = sqrt(V / n_v)` by float division and square root, elementwise
+over placements and voxels. Convert `n_v` to binary64 and broadcast it
+over placements. The walker-budget hold is `n_v >= V / sd^2`,
+equivalently `sd_v <= sd` in real arithmetic, with `sd` the certificate's
+`figures.sd_limit`. To reproduce the hold, square `sd`, divide `V` by that
+result and compare to the binary64 walker counts. In each group,
+`worst_sd` records the maximum of `sd_v` with its placement and voxel.
+Use the first maximum in C order for ties. Recompute `sd_v`, the
+walker-budget hold and `worst_sd` bit for bit from the published arrays
+and limit using binary64 round-to-nearest, ties to even.
+
+The fold adds a ratio-bias bound, truncation bound, rounding bound and
+coin bound. With `V = V_v_pred` and the scalar signal range width `L = 2`,
+the ratio-bias term is
+`((1.0 / n_v) * L) * ((sqrt(V * (V - 1.0)) + V) - 1.0)`.
+The truncation term bounds the omitted trial likelihood modes at the
+folded ratio. The rounding terms bound trial-count quantization, and
+the coin term bounds the effect of taking up the reference mixture.
+The final reduction is:
+
+```text
+rounding = Q1 + Q2
+bound    = (((+0.0 + ratio_bias) + truncation) + rounding) + coin
+state    = 0 if bound <= se else 1
+```
+
+Broadcast `ratio_bias` and `coin` over the read axis. Round every
+operation separately to IEEE 754 binary64, nearest with ties to even.
+Keep the parentheses, including the addition of positive zero, and
+compare all 64 bits of each result, including the sign of zero.
+The state uses the recorded tolerance of one standard error. An
+underived coin term gives state 2 in a failed trial. The published
+arrays of a held certificate have finite bounds and states 0 or 1.
+
+**Verdict.** `holds: true` records complete coverage of the planned
+shards, placements, populated voxels and reads, with no refusal from
+the pack statement, cell-wide and voxel checks. For the voxel checks
+each floor is at most `sd_limit`, each voxel has its predicted walker
+budget, and each read has a derived finite bound at most `codec_cap`.
+The corresponding cell checks cover the whole-cell floor, the fitted
+whole-cell tail threshold `min(1 - 1/log10(N), 0.7)` for `N` walkers,
+and the start-pool-corrected cell read and its bound. State 1 counts
+`bound > se` for diagnosis. Individual voxel tail fits are also
+diagnostic. Neither count is a refusal threshold for this certificate.
+The verdict records checks performed on the certified population.
+Checks on the final object's bytes, descriptors and partition are
+publication checks under §12.1 and §13.
+
+**Public JSON.** The certificate and partition use Draft 2020-12
+[`certificate.schema.json`](schema/certificate.schema.json) and
+[`partition.schema.json`](schema/partition.schema.json). Decode both as
+UTF-8 JSON, reject duplicate keys and require finite binary64 figures.
+Use public terminology in labels and omit private paths, identifiers
+and source records. SHA-256 digests are lowercase hexadecimal.
+
+| `certificate.json` key | type | meaning |
+|---|---|---|
+| `format` | string | `certificate/1`, also assumed when omitted |
+| `rule` | string | `voxel_se_Vv/1` |
+| `object_manifest_sha256` | string | SHA-256 of the entire published `manifest.json` |
+| `holds` | boolean | true for the held verdict above; a false verdict is a failure report |
+| `placements` | array of distinct integers | placement identifiers in array order |
+| `read_groups` | object | `full` and, when measured, `prefix`; each supplies `duration_s` and the ordered, distinct public `read_labels` for the scalar read axis |
+| `figures` | object | figures below |
+| `members` | array | `partition.json`, `voxel-bound.npz`, then any optional shard members in manifest place order; each entry has `file`, integer `bytes` and `sha256` over the complete file bytes |
+| `shard_sums` | string | `included`, `aggregate-only-size` if the set exceeds the size limit, or `aggregate-only-unverified` if the bit-identical re-fold has not been established |
+
+`figures` carries `n_shards`, `n_walkers`, the object's `err_max`,
+`floor_max` and `per_voxel` (`grid` and `floor_median`), its
+numerical `terms` (§9.5.5), and `err_truncation` where the band cap
+requires it. These counts and metadata figures MUST agree with the
+published manifest, and `n_walkers` also agrees with the index.
+For a capped object, `err_truncation` equals `terms.truncation` and is
+in `[0, err_max]`. Each group under `figures.voxel` carries
+`worst_floor`, `worst_sd` (an object with `sd_v`, `placement` from
+`placements` and `voxel`, the zero-based slot on the populated voxel
+axis), `bound_max`, `khat_max` (maximum fitted voxel shape or
+`null`), `above_se` (count of state 1), and the corresponding
+`cell_floor_max`, `cell_bound_max` and `cell_khat_max` (or `null`).
+`sd_limit` and `codec_cap` under `figures` give the voxel acceptance
+limits. The full group ends at `walk_params.T_max`. A prefix ends earlier.
+The object fidelity figures and the weighted-read maxima
+describe different measurements. Compare JSON numeric figures as
+binary64 with signed zeros normalized, except for the bit-for-bit
+comparison of `worst_sd.sd_v`. Compare grid objects recursively,
+independently of key order and retaining array order.
+
+The production certificate holds for 1,774 shards and 18,165,760
+walkers, with 16 placements and 100 populated voxels. Its object
+fidelity figures are `err_max = 0.0011179504194864744` and
+`floor_max = 0.000234624`. The median of the full-group voxel floors
+is `0.003333379626688944`. Both voxel limits are `0.01`. There are
+40 scalar reads in the 60 ms prefix group and 24 in the 135 ms full group.
+
+| voxel or cell figure | prefix | full |
+|---|---:|---:|
+| `worst_floor` | 0.0038990617622190046 | 0.007471455634479033 |
+| `worst_sd.sd_v` | 0.004315039484492872 | 0.009247052618637947 |
+| `bound_max` | 0.00006684492155588755 | 0.000344136316560712 |
+| `khat_max` | 1.5567514622494723 | 1.1210329244759571 |
+| `above_se` | 0 | 181 |
+| `cell_floor_max` | 0.0002772447551119849 | 0.00034863280372064373 |
+| `cell_bound_max` | 0.000010285622578314842 | 0.000019942010801286433 |
+| `cell_khat_max` | 0.34778797453432075 | 0.4012854014029724 |
+
+**Aggregate NPZ.** Let `P` be the number of placements, `Vox` the
+number of populated voxel rows in `index.json` and `Q` the number of
+scalar reads of the group. Axes are placement, voxel in populated
+index row order, then scalar read, when present. In the table,
+`<g>` stands for the read group, `prefix` or `full`. The archive contains
+exactly the grouped NPY arrays for each declared group and one
+unprefixed `n_v` shared across groups and placements. Store them in
+C order and load with pickles disabled. For a held certificate all
+entries are finite except the NaN sentinel for an unfitted tail.
+Standard errors and bound contributions are nonnegative, and
+`floor1` is positive. `V` is nonnegative, and each `n_v` entry equals
+the walker count in the corresponding populated index row.
+
+| key | dtype | shape | meaning |
+|---|---|---|---|
+| `<g>/R` | `<f8` | `(P,Vox,Q)` | weighted signal component |
+| `<g>/se` | `<f8` | `(P,Vox,Q)` | standard error |
+| `<g>/bound` | `<f8` | `(P,Vox,Q)` | total error bound |
+| `<g>/floor1` | `<f8` | `(P,Vox)` | voxel effective sample size floor |
+| `<g>/V` | `<f8` | `(P,Vox)` | predicted per-voxel read variance `V_v_pred`, shared across the read slots at each placement and voxel |
+| `<g>/khat` | `<f8` | `(P,Vox)` | voxel Pareto tail shape; NaN for an unfitted tail |
+| `<g>/ratio_bias` | `<f8` | `(P,Vox)` | ratio-bias contribution |
+| `<g>/truncation` | `<f8` | `(P,Vox,Q)` | truncation contribution |
+| `<g>/Q1`, `<g>/Q2` | `<f8` | `(P,Vox,Q)` | first and second rounding contributions |
+| `<g>/coin` | `<f8` | `(P,Vox)` | coin contribution |
+| `<g>/state` | `|i1` | `(P,Vox,Q)` | comparison of `bound` with `se` |
+| `n_v` (unprefixed) | `<i8` | `(Vox,)` | walkers per populated voxel |
+
+For production the read-dependent shapes are `(16,100,40)` and
+`(16,100,24)`. The other grouped shapes are `(16,100)`.
+`n_v` has shape `(100,)`.
+
+**Optional per-shard set for a later release.** This release omits the
+per-shard set. Reproducing the fold needs per-walker data, about 17.5 MB
+per shard, or about 31 GB for the production pack. That is far over the
+5 GB (5,000,000,000 bytes) size condition for the complete set.
+For a later release the set qualifies when it reproduces the folded
+arrays bit for bit and its combined file size is at most 5 GB.
+Publish the qualifying set as
+`voxel-sums/s<idx6>.npz`, one for every source shard. Here `idx6` is the zero-based manifest shard place padded
+to six decimal digits. Otherwise publish the aggregate alone and give
+the corresponding `shard_sums` status. This set concerns the
+voxel-bound fold. The shard sum arrays are C-order `<f8` with the same
+group prefixes and axes as the aggregate. `n_v` is shared across
+groups and placements.
+
+| key suffix | dtype | shape | meaning |
+|---|---|---|---|
+| `n_v` (no group prefix) | `<i8` | `(Vox,)` | walker counts |
+| `S0`, `S2`, `SV` | `<f8` | `(P,Vox)` | weight sum, squared weight sum and sum of predicted weight second moments |
+| `Sg`, `Sk`, `SeD`, `Seb` | `<f8` | `(P,Vox)` | rounding and truncation factors summed over the shard |
+| `C0`, `C1`, `C2` | `<f8` | `(P,Vox)` | trial-count moments weighted by likelihood |
+| `A1`, `P2`, `P3`, `K1`, `K2` | `<f8` | `(P,Vox,Q)` | weighted signal and rounding moments |
+
+Fold ordinary sums by adding in shard place order, starting with the
+first shard value. Use correctly rounded sums of the shard values for
+the three coin moments. `T` and `Tq` exist only inside the fold. They
+accumulate truncation and rounding deviations at the folded ratio from
+positive zero in shard place order and are absent from the shard files.
+At the folded ratio the remaining closed forms are:
+
+```text
+truncation = T / Seb
+Q1 = Tq / S0
+ex2 = (((K2 - (2.0 * R) * K1) + (R * R) * Sk) + (S0 * Q1) ** 2) / (S0 ** 2)
+ey2 = (Sk + Sg ** 2) / (S0 ** 2)
+Q2 = sqrt(max(ex2, 0.0) * ey2) / (SeD / S0)
+```
+
+A qualifying set also needs a public reproducible derivation of the
+coin term and of `khat`. Ordinary sums leave the tail fit undetermined.
+Any accompanying arrays inside the optional shard archives MUST be
+aggregate data. The producer MUST specify their names, dtypes and
+shapes and meet the same size and reproducibility conditions. Per-walker certificate arrays are prohibited.
+
+**Publication audit.** Check the following:
+
+1. Verify the SHA-256 of `manifest.json` against both JSON sidecars.
+   Validate the sidecars, and match the partition and certificate grids
+   to the index and metadata. The partition's `n_voxels` counts all
+   index rows, including explicit empty rows.
+2. Check the exact file and array inventories, sizes, digests, dtypes,
+   shapes and axes. Reject duplicate, missing, undeclared or
+   wrong-object files in the certificate set and per-walker
+   certificate arrays. Check public field values for private paths
+   and names.
+3. Recompute the aggregate `bound` from the error-term arrays bit for
+   bit, then recompute `state` from `bound` and `se`. Check the
+   aggregate-backed figures against the corresponding maxima, floor
+   median and state counts. Recompute `sd_v` and verify the value and
+   location of `worst_sd` for every group. The floor median uses the full-duration
+   `floor1` entries once per placement and populated voxel.
+4. Require the recorded `holds` verdict and check its published
+   evidence, including the recomputed walker-budget hold at every
+   placement and voxel and the voxel floor and codec limits. The
+   independently measured cell and pack statements remain recorded
+   evidence of the producer's run.
+5. Where the optional shard set ships, verify its completeness, size
+   and bit-identical reproduction of the folded arrays.
+
+#### Synthetic example
+
+The example in `examples/sanitized/` uses the public schema with one
+placement, one populated voxel, one full-duration scalar read and
+three source shards. Its `terms` record contains `truncation`,
+`truncation_from` and `quadrature.positions`. It supplies invented
+inputs for the bound arithmetic, with `full/V` equal to 1.0625 and `n_v`
+equal to 3 in its single voxel. Its zero-gradient plain
+replay still gives a unit signal. Its folded certificate arrays are
+synthetic test data.
+
+#### Future certificate (non-normative)
+
+A possible future certificate would publish re-fold inputs for a
+measured replay/reference battery, including signal numerators and
+normalizers, split halves and tail data. It would enumerate the
+concrete scalar reads in `battery_reads`, with tier, acquisition,
+target, duration and split seed, and report a row for each declared
+tier. A seed would partition walkers into two deterministic random
+halves across source shards. The re-fold would normalize the encoded,
+reference and split-half signals separately, recover the measured
+error and split-half floor, and compare them with the numerical terms.
+`exact_sums` could identify the sums backed by expansions for
+correctly rounded reductions. A tail member could retain top weights
+and counts for an independent Pareto fit. That model and those member
+layouts are future work outside this release's conformance contract.
 
 ## 12. Container format
 
@@ -722,28 +1358,260 @@ The substrate bank (a separate service) accepts a pack by validating it against 
 
 A pack MUST contain no code and MUST be openable without executing anything.
 
+### 12.1 The columnar object as published
+
+A pack of many shards is published as a **columnar object**: a directory (or a dataset prefix served by HTTP byte range) whose rows -- one per walker of every shard -- are stored column by column, so that a reader fetches the rows and bands an acquisition needs and nothing else. It holds the same channels, under the same registry keys, as the shards it was made from; the files below are its whole content, and none contains code.
+
+| file | content |
+|---|---|
+| `manifest.json` | `format` `"shard_set/1"`; `meta`, the pack metadata of §10; `columns`, every column's byte layout; `shards`, the source shards |
+| `index.json` | `format`, `n_rows`, the voxel `grid` (RPH.md §7), `rows` (one `{ijk, start, end}` per voxel, the voxels' row ranges back to back from row 0), `band_groups` and `path_groups` |
+| `columns/` | the column parts: safetensors files, each holding a contiguous range of rows of one column |
+| `weights.json`, `weights/` | the trial record of the object (C5), by voxel block (below) |
+| `partition.json` | the partition the per-voxel certificate uses: `{format: "partition/1", object_manifest: "manifest.json", object_manifest_sha256, grid, n_voxels}` |
+| `certificate.json` | the public voxel-bound certificate, including its verdict, figures and member inventory (§11.3) |
+| `voxel-bound.npz` | aggregate folded arrays and bound terms (§11.3) |
+| `voxel-sums/` | optional per-shard voxel-bound inputs (§11.3) |
+| `members.json` | the published member list, written last: `{format: "members/1", object_manifest_sha256, files}`, `files` one `{path, bytes, sha256}` per file the object ships, sorted by path, and `members.json` itself by path only. An object is published as exactly this set: a file not listed (build logs, writer state) is not part of it, and a reader MAY verify any file it reads against its entry |
+
+**Rows.** The rows are ordered by (voxel, sub-cell, shard place, index in shard); a voxel's rows are those of the walkers that started in it (RPH.md §9.1). The per-row column `row_source` (`(n_rows, 2)`, uint32) holds each row's source walker, (shard place, index in shard); over the object it is a permutation of the source shards' walkers. Partition grid addressing follows RPH.md §7 and §9.1. **Source order** -- by (shard place, index in shard), the order of the shards and of a certificate's per-shard reads -- is recovered by the stable sort of the rows' `row_source` pairs.
+
+**`manifest.json`.** `columns` maps each column name to `{dtype, shape, per_row, parts}`, each part `{file, rows: [a, b), data_offset, nbytes}`: rows `[a, b)` of the column are `nbytes` bytes at `data_offset` of the part's file. A column is a stored tensor of the shards under its registry key; the position bands are split by band group, `pos_<axis>_b<g>` (with the container's depth as a suffix `u<bits>` for bit-packed rows) holding the bands of group `g` (`index.json` `band_groups`, the groups' cumulative band counts), and the field modes likewise by `path_groups`. Whole-byte integer lanes use the same group name without a depth suffix. `shards` lists the source shards in place order, `{place, id, file, seed, n_walkers, bytes, sha256, tensors}` (`tensors` the SHA-256 of each tensor of the shard). In `meta`, `walk_params.seed` is the list of the shards' seeds in place order and `walk_params.n_walkers` their sum. `meta.fidelity` carries `err_max`, `floor_max` and `per_voxel` (REQUIRED, §11.1); **`fidelity.terms` is absent from an object's metadata in this revision**: the object's terms are stated in `certificate.json` (§11.3), and a reader MUST NOT require them in the object's metadata. `meta` is validated by `schema/rpk_metadata.schema.json#/$defs/object_meta`.
+
+**The object's identity** is the SHA-256 of its published `manifest.json`
+bytes. `partition.json` and `certificate.json` cite it under
+`object_manifest_sha256`. For an object with `fidelity.target_floor`, the
+capped planner MUST obtain `figures.err_truncation` from the bound
+`certificate.json` and ignore an `err_truncation` value in object
+metadata. The available truncation budget is
+`max(target_floor - (err_max - err_truncation), 0)`. A mismatched
+manifest digest or invalid truncation figure is
+`columnar_certificate_invalid`.
+
+Columnar C5 metadata uses the flag with the descriptor file. The single-file channel block rule belongs to §7.1. An object declares C5 with both `replay_envelope.permeability_weights:
+true` and `weights.json`. A true flag without the file, a present file
+without a true flag, or a flag of the wrong type is
+`weights_column_inconsistent`. A false or absent flag and absent file
+declare no C5 support. C5 preflight uses `manifest.json`, `weights.json` and `index.json`
+and follows the order in §7.1.7. A weighted open uses the
+`columnar_weights_not_this_layout` override when the stored header's
+walker count disagrees with the index. Rung
+descriptor shape and dtype are checked as layout fields. A malformed
+descriptor gives `columnar_weights_not_this_layout`, and a digest
+mismatch on the rung payload gives `weights_rung_table_mismatch`. A
+missing physical file named by an otherwise valid descriptor is
+`columnar_file_missing`. A missing
+walker trial descriptor is `weights_trials_absent`; a missing trial
+tensor in a single-file pack is `weights_column_inconsistent`. Ordinary
+columnar admission is a read check. Publication validation also checks
+the partition, certificate, grids and the complete member inventory.
+
+**`weights.json` and `weights/`.** The trial record of an object is stored by **voxel block**: a block is the record of §7.1.2 over one voxel's rows alone, its walker chunks counted from the voxel's first row, each field in the block's own lane. `weights.json` states:
+
+| key | meaning |
+|---|---|
+| `format`, `layout`, `method`, `codec` | `"dmrai/columnar-weights/1"`, `"voxel_blocks"`, `"weight_column"`, `"bitshuffle-zlib"` |
+| `header` | ONE stored header (§7.1.3) for the object: `n_walkers` its rows; one `rho` per level; `reference.designs` every shard's designs, each with `walkers` its range in source order (shard after shard) |
+| `fields` | per level its fields (§7.1.2) |
+| `n_rows`, `voxel_start` | the object's rows, and the voxels' row edges, equal to `index.json`'s |
+| `row_source` | the name of the per-row source column |
+| `shards` | `{place, file, n_walkers}` per source shard, in place order |
+| `files` | per stored file `{file, dtype, shape, nbytes}` (and `sha256` for a rung table, `per_row` for the trial counts) |
+| `blocks` | per level and segment `{bytes, chunks, bits}`: the blocks' byte offsets and chunk-table offsets (`n_voxels + 1` each) and their lanes (one list per voxel) |
+
+Per (level, segment `s`), `weights/wcol_<level>_s<s:03d>.bin` holds every voxel's block back to back, `…_chunks.bin` (int64) the blocks' chunk tables back to back, each from 0, and for the `walker` level `wcol_walker_s<s:03d>_trials.bin` (uint32) one trial count per row; `weights/wref_rungs_d<i>.bin` holds the rung tables, each held to the designs' digest and to the SHA-256 `weights.json` states. A voxel's weights are read under the object's header as the reference: a walker's numbers are a function of its own rows and of the reference's densities and shares (§6.9), so they are the numbers the walker has in its shard wherever the shards state the same densities at the same shares.
+
+#### Published descriptor byte layout
+
+Both `manifest.json` and `index.json` use `"shard_set/1"`. Column and weight
+file paths are slash-separated relative paths within the object root. Use no empty components, dot or parent components, backslashes, URI schemes, query or fragment. A file path identifies one member unambiguously. The manifest's `shards` entries
+name the source files for provenance. A read of the columns does not require
+copies of those source files under the object root. For a range source, resolve
+all paths against one revision. Separate byte ranges of one object read use
+the same revision. A snapshot with repeated JSON keys is invalid.
+
+**Index.** `n_rows` equals `meta.walk_params.n_walkers`. The `grid`
+object has `shape`, `voxel_size_m`, `origin_m`, `isocenter_m`, `frame`,
+and `attach`. Its values agree with the grid in `partition.json` and
+the per-voxel figures in both the manifest and the certificate. In the published
+shard-set layout, `rows` is in lexicographic `ijk` order without repeated triples, and its spans
+partition `[0, n_rows)`. The triples are zero-based coordinates within the
+stated grid. Use the stored starting position in the grid frame and
+apply the RPH.md §9.1 formula, which gives half-open voxels and assigns
+an interior face to the voxel on its high-coordinate side. The
+partition applies no extra periodic wrapping to the stored start.
+When present, top-level `sub` gives the three positive numbers of
+sub-cells along the voxel axes. To find the sub-cell, subtract the
+voxel index from the start's continuous grid coordinates, multiply
+componentwise by `sub` and take the floor of each component. Row-level `sub` lists the absolute row edges of these
+sub-cells in lexicographic order, including both voxel endpoints. Repeated
+edges encode empty sub-cells. Source pairs are sorted within a sub-cell.
+Without sub-cells, sort the pairs within the voxel. An explicit row with
+`start == end` identifies an empty voxel. A triple absent from the index
+identifies an unknown voxel.
+
+**Column parts.** `dtype` is the NumPy spelling of the stored scalar type
+(for example `float32`, `uint32`, `<i8` or `|u1`). Multibyte data is
+little-endian and arrays are contiguous in C order. The descriptor's `shape`
+is the full tensor shape. For a walker-leading column, `per_row` is true,
+`shape[0]` is `n_rows` and each `rows` value is a two-integer array
+`[start, end]` with the end excluded. Parts in order cover the first axis
+without gaps or overlap. Each part's byte count is
+`(end - start) * product(shape[1:]) * itemsize`. Shared tensors and
+variable-length event records have `per_row: false`, one part with
+`rows: null`, and `product(shape) * itemsize` bytes. A part's
+`data_offset` is absolute from byte zero of its file, including the 8-byte
+safetensors header-length word and the JSON header. To read rows
+`[lo, hi)` intersecting a part, add `(lo - start) * rowbytes` to
+`data_offset` and take `(hi - lo) * rowbytes`. In an older unversioned
+descriptor, a single part may appear directly on the column as
+`file`, `data_offset` and `nbytes`; its rows are the whole first axis
+for a walker column, or `null` for a shared tensor or event record. A published part's safetensors tensor
+key equals its column name. Its declared scalar dtype, part shape
+and relative payload span in the safetensors header agree with the
+descriptor. Publication checks those agreements, including file
+bounds. A range reader can use the published descriptor to fetch the
+data directly.
+Tensor digests in source shard descriptors cover the contiguous tensor
+payload bytes, before adding
+the safetensors header. The object manifest digest binds the descriptor and source-shard digest records. Column parts have no payload digests in this profile. A local object must be read from a stable snapshot for the duration of a read.
+
+**Grouped channels.** `band_groups` and `path_groups` contain cumulative
+exclusive endpoints. Group zero starts at zero and other groups start at
+the preceding endpoint. Position groups cover `compression.K`, and field
+groups, when present, cover the field channel's `K`. Each group covers the half-open interval of modes or bands between its start and cumulative endpoint. A prefix of either
+channel rounds up to a complete group. Float positions use
+`pos_<axis>_ends` (`n_rows, 2`, start position then displacement), and
+`pos_<axis>_b<g>` (`n_rows, band_count`). Field groups with no range
+container use `susc_path_m<g>` (`n_rows, n_channels, mode_count`) and keep
+the source component order. Position and field range containers use the
+registry's fixed-width integer layouts with group indices, including its
+`u<bits>` suffix for bit-packed rows. Integer field groups are named
+`susc_path_dct_b<g>` with that suffix for bit-packed rows, and decode
+with `susc_path_scale` in source component and mode order. The stored descriptor gives the
+scalar dtype and row shape, including for whole-byte lanes. Their scale
+tables, `band_block` and local-time columns retain the registry's meaning.
+The columnar position and field ranges do not use the optional deflated
+band-range codec. C5 has its separate piece codec.
+
+For waveform planning, supply `meta.columnar.band_variance` or
+`meta.columnar.band_variance_max`. Both use (axis, band) order. The
+first gives the variance across the object. The second gives the maximum
+of the within-voxel variances over populated voxels. Field planning uses
+`meta.columnar.path_mode_variance` in (component, mode) order. These
+statistics are separate from the stored coefficient byte layout.
+
+**Events.** Event records are concatenated in layout row order, preserving
+event order within each row. Each record column has a `count` key giving
+the name of the walker-leading `<channel>_events_count` column,
+one uint32 count per walker. The record columns are
+`<channel>_events_t` (float64 seconds from the walk start) and
+`<channel>_events_label` (int8, or int16 for a pool id above 127);
+the channel is `comp` or `bound` as in §9.5.7. Rebuilt offset
+arrays use int64. For row edge `r`, the record offset is the
+sum of counts of rows `[0, r)`. An index row may cache these offsets in
+`events[channel]`, one offset per `sub` edge (or per `start` and `end`
+when there is no `sub`). Publication validation checks each cached offset against the count sum. A reader may start at the last cached offset at or
+before the requested edge and sum the remaining counts. Rebuild a selected
+view's event offsets by a cumulative sum of its selected row counts starting
+at zero.
+
+**Weight files.** The keys in `weights.json.files` are the logical tensor
+names without a filename extension. `blocks[level][segment]` holds
+`bytes` and `chunks` vectors and a `bits` matrix. `bytes` counts bytes
+in the level's stream and `chunks` counts int64 entries in its table file.
+The vectors start at zero, are nondecreasing, and end at the stream's
+`nbytes` and the table's `nbytes / 8`, respectively. The `bits` matrix
+has one row per voxel, in index order, with one lane per field. For voxel
+`v`, use the half-open interval between elements `v` and `v+1` of each
+vector; multiply the table interval by eight for a byte range. Offsets
+inside that table slice are relative to the start of the voxel's stream
+slice. The trial-count range for rows `[a,b)` is `[4*a,4*b)`; the file
+descriptor has `per_row: true`, `shape: [n_rows]` and dtype `<u4`.
+Segment indices are zero-based. Streams have dtype `|u1` and shape
+`[nbytes]`, tables `<i8` and shape `[nbytes / 8]`, and rungs `<f8`
+and their design's declared matrix shape. These whole-file arrays are
+not walker-leading. All blocks in a level use its recorded `steps`
+and `rho`; a producer with heterogeneous source parameters must
+produce a common encoded level and account for any new rounding in
+its certificate, or decline to assemble the object. A block uses
+its voxel's walker count for chunking and the object's full reference
+design and shares for likelihood evaluation.
+
+#### Sanitized object inventory
+
+The example's JSON files are `manifest.json`, `index.json`,
+`partition.json`, `certificate.json` and
+`expected.json`. Its binary files are
+`columns/pos_x_ends.safetensors`, `columns/pos_x_b0.safetensors`,
+`columns/pos_y_ends.safetensors`, `columns/pos_y_b0.safetensors`,
+`columns/pos_z_ends.safetensors`, `columns/pos_z_b0.safetensors`,
+`columns/row_source.safetensors` and `voxel-bound.npz`.
+The fixture's virtual column names are `pos_x_ends`, `pos_x_b0`,
+`pos_y_ends`, `pos_y_b0`, `pos_z_ends`, `pos_z_b0`, and `row_source`.
+The example hashes complete files, except array digests, which are over
+the array's contiguous little-endian bytes.
+
+`expected.json` is the example's test oracle. It contains
+`position_coefficients_first_two_rows` with `x`, `y`, `z`, and it
+contains `row_source` and `row_source_in_source_order`. Those array
+records give `values` (nested arrays of hexadecimal binary64 strings
+or JSON integers) and `sha256`. The `voxel_bound` record contains the array records for the
+recomputed `bound`, `state` and `sd_v` in each read group.
+`zero_gradient_signal` gives the unit magnitude in the same form.
+
+
+A reader of a columnar object refuses by name:
+
+| refusal | condition |
+|---|---|
+| `columnar_file_missing` | a required file or a declared part is absent, including `certificate.json` on C5 preflight |
+| `weights_column_inconsistent` | the C5 flag and `weights.json` disagree |
+| `columnar_weights_absent` | a weighted read of an object declaring no C5 support |
+| `columnar_weights_not_this_layout` | `weights.json` is of another format, layout, method or codec, its voxel rows or row count are not `index.json`'s, a level's fields or blocks are not one per segment and voxel, a file states no `nbytes`, or its shards are not listed in place order |
+| `columnar_weights_voxel_unknown` | a voxel the index does not hold |
+| `columnar_weights_voxel_without_walkers` | a voxel with no row |
+| `columnar_weights_not_read` | a level or segment a block was not read for |
+| `columnar_weights_voxels_empty` | a source-order read of an empty selection of voxels |
+| `columnar_weights_voxel_repeated` | a voxel named twice in one selection |
+| `columnar_row_source_absent` | a source-order read of an object without the `row_source` column |
+| `columnar_row_source_not_a_permutation` | rows whose (shard place, index) pairs repeat, name no walker of the stated shards, or, over every voxel, are not every walker of every shard exactly once |
+
 ---
 
 ## 13. Conformance
 
 A file is a **conformant Replay Pack** iff:
 
-1. it is a valid safetensors file with a `__metadata__` block that validates against `schema/rpk_metadata.schema.json`;
-2. it contains the REQUIRED `positions` channel as the band tensors the registry defines (`pos_x`, `pos_y`, `pos_z`, each of width `K + 2`);
+1. it is a valid safetensors file with `__metadata__.rpk` containing a JSON string whose decoded object validates against `schema/rpk_metadata.schema.json`;
+2. it contains the required `positions` channel as the tensors defined by the registry for the declared representation and container, including the float or integer form of `bridge_dst`;
 3. every tier flagged `true` in `replay_envelope` has all its §7 channels present and its §10 fields populated;
 4. all per-walker channels share `N_w` with `positions`, and every channel the duration `T_max`;
 5. `walk_params.block`, `walk_params.qv` and `fidelity` with `fidelity.terms` (§9.5.5) are present;
 6. `license` and `citation` are present;
 7. it carries none of the forms §9.5.1 refuses.
 
+A **conformant columnar object** (§12.1) carries the files of §12.1; its `manifest.json` `meta` validates against `schema/rpk_metadata.schema.json#/$defs/object_meta`, which requires `fidelity.per_voxel` and excludes `fidelity.terms`; and its certificate and partition validate against the §11.3 schemas and satisfy the voxel-bound publication audit.
+
 A **conformant replayer**:
 
 - implements §6.1 and at least refuses cleanly for tiers it does not implement;
 - decodes every codec it claims to support to the §5 channel contract before applying §6;
 - refuses a pack carrying a form of §9.5.1 by name, with the instruction to re-walk it;
-- for any requested knob outside the pack's `replay_envelope`, returns a **capability/domain error**, never a silent approximation (§11).
+- MUST surface an unsupported tier or an enforced acquisition limit as a capability or domain error, and SHOULD check the additional declared limits of §11;
+- admits a pack only as §11.2 states: refuses one without `fidelity.per_voxel.floor_median` and `grid` by name (`columnar_fidelity_absent`) unless the caller opts in, and then labels the plans, views and reads specified in §11.2 `uncertified pack`;
+- if it offers a weighted read (C5), forms the weight of §6.9, states the read's error and refuses by the names of §6.9 and §7.1.7; it SHOULD refuse a target outside the declared range (§7.1.6).
 
-A **conformant producer** satisfies §8 and §9.4.
+A **conformant producer** satisfies §8 and §9.4. The publication checks
+below record evidence from the producer and the release artifacts.
+
+| Publication check | producer MUST and required evidence |
+|---|---|
+| C5 walk law check | §6.9. Only emit a trial record for the crossing law of §7. Exercise a walker with the supported law and reject a walk using a different law. Compare producer-recorded walker identities with the path identities (§7.1.5). |
+| C5 lane overflow check | §7.1.2 and §7.1.7. Exercise the top value in each supported integer lane and the first value that would overflow it. The writer refuses the latter as `weights_codec_lane_overflow`. |
+| Inherited battery check | §9.4 and §11. Verify each inheriting shard carries an explicit seven-key battery matching its measured certifier. |
+| Merge battery check | §9.4 and §11. Verify compatible batteries and reject a merge with a missing or mismatched battery before it emits a pack. |
+| Per-voxel publication check | §11.1, §11.3 and §12.1. Verify both per-voxel keys and run the five voxel-bound audit checks in §11.3, including manifest binding, published figures and the bit-for-bit recomputations of the bound and walker-budget evidence. Apply the shard re-fold check when the optional set ships. |
 
 Conformance is layered: a producer MAY implement only C0; a replayer MAY implement only C0; they still interoperate on C0.
 
@@ -751,13 +1619,13 @@ Conformance is layered: a producer MAY implement only C0; a replayer MAY impleme
 
 ## 14. Versioning and extensibility
 
-- `rpk_schema_version` is semantic. **Minor** bumps add OPTIONAL channels/keys; a replayer MUST ignore channels and metadata keys it does not recognize. **Major** bumps may change required semantics.
+- `rpk_schema_version` is semantic. **Minor** bumps add OPTIONAL channels/keys; a replayer MUST ignore unrecognized channels and keys in extensible metadata. Closed records, including the C5 header (§7.1.3) and certificate records (§11.3), reject unknown keys. **Major** bumps may change required semantics.
 - New channels intended for later standardization SHOULD be introduced under the `x_` prefix first.
 - New tiers extend the table in §7 without altering existing tiers.
 - **Recognized extensions** (permitted by the invariant, not yet standardized):
   - **Transmit-field (`B1+`) inhomogeneity.** Within a single substrate `B1` is uniform — it varies on the RF-wavelength (cm) scale, far larger than a μm–mm pack — so it is **not** a stored map but a **scalar flip-angle knob** `α → κ_B1·α` on the vector-Bloch path (§6.5), the transmit-side analog of the `B0` *field-strength* scalar (not of the susceptibility map). Uniform pulses are already replay knobs (§6.6); the knob adds only the inhomogeneity scale. When packs are tiled into a **mesoscopic voxel grid** (a brain-sized volume), `B1` inhomogeneity becomes a **per-voxel scalar map** — one `κ_B1` per voxel position, applied uniformly inside each voxel's substrate — which is a property of the *assembly*, not of a single pack.
   - a fully general per-voxel rank-2 **susceptibility-tensor** field (§5.2, §6.4). The `0.2.0` `susc_field_basis` (§6.4.1) already covers an isotropic source plus a single rank-2 anisotropic director (the myelin case) for arbitrary morphology; the open extension is a spatially-varying full tensor;
-  - membrane **permeability/crossing**, should it ever become a replayable quantity (§7).
+  - membrane **permeability/crossing** outside a trial record's declared range, or on a pack without one (§7, §7.1.6).
 
 ---
 

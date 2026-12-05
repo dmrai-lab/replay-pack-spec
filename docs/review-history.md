@@ -21,7 +21,7 @@ The whole diff is the first version. Suggested reading order:
 
 ## Validated
 - Standalone produce → validate → replay matches analytic `exp(-bD)` to the MC noise floor.
-- The conformance checker validates real dmipy-sim packs (DiSCo, canonical-WM), incl. the RLE
+- The conformance checker validates real dmipy-sim packs (DiSCo, a white-matter cell), incl. the RLE
   compartment + susceptibility-field codec keys and the legacy `json` header alias.
 
 ## Open questions for inline discussion
@@ -171,7 +171,7 @@ Pushed a revision round (`b41f1bf`) addressing all seven comments — replied in
 - **Explicit envelope names** (`relaxation`, `surface_relaxivity`, `field_offresonance`, `field_orientation`, `magnetization_transfer`) + schema descriptions; old names kept as 1.x read-aliases. Coordinated rename landed in `bank.py`.
 - **Susceptibility generalized** to isotropic (`Φ0`) and/or anisotropic (ℓ=2), with the general tensor as a §14 extension; clarified `per_comp.R`.
 
-Re-validated: standalone demo matches `exp(-bD)` to the MC floor; the conformance checker still passes the real DiSCo and canonical-WM packs via the alias + codec-key paths. Ready for another pass.
+Re-validated: standalone demo matches `exp(-bD)` to the MC floor; the conformance checker still passes the real DiSCo and white-matter packs via the alias + codec-key paths. Ready for another pass.
 
 ---
 

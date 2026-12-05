@@ -46,8 +46,8 @@ There is **one** C0 representation.
 
 | `method` | Class | Stored keys | Notes |
 |---|---|---|---|
-| `bridge_dst` | walker-preserving | **float container**: `pos_x`, `pos_y`, `pos_z`, each `(N_w, K+2)` float32 | two exact endpoints, then `K` sine bands of the pinned residual |
-| `bridge_dst` (integer band container) | walker-preserving; the bands quantised per band | per axis `pos_x_ends` `(N_w, 2)` float32 and, per band range `i` of `bits` bits, `pos_x_b<i>` `(N_w, k1-k0)` int16 or int8 when `bits` is 16 or 8, else the **bit-packed** row `pos_x_b<i>u<bits>` `(N_w, ceil((k1-k0) * bits / 8))` uint8; `pos_band_scale` `(n_blocks, n_axes, K)` float32; optional `band_block` `(N_w,)` uint16 / int32 | `compression.container` lists the ranges `[{bands: [k0, k1], bits}, ...]` covering `0 .. K-1`, `bits` an integer in `3 .. 16`. Band `k` of walker `w` on axis `a` is `q * pos_band_scale[block(w), a, k]`, with `block(w) = band_block[w]` (0 when absent). The scale of a band is `max_w |beta_k| / (2^(bits-1) - 1)` over the block's walkers. A range stored with a `codec` is described under *Container option: `codec`* below. A bit-packed range holds its bands side by side in one row per walker, each as the offset-binary `q + 2^(bits-1)` in `bits` bits, most significant bit first, the last byte padded with zero bits; the depth is in the tensor's name so that a reader without the metadata unpacks it. A reader MUST refuse a pack whose scale table has more than one block and no `band_block`. |
+| `bridge_dst` | walker-preserving | **float container**: `pos_x`, `pos_y`, `pos_z`, each `(N_w, K+2)` float32 | start position and displacement, then `K` sine bands of the pinned residual |
+| `bridge_dst` (integer band container) | walker-preserving; the bands quantised per band | per axis `pos_<axis>_ends` `(N_w, 2)` float32 (start position, displacement) and, per band range `i` of `bits` bits, `pos_x_b<i>` `(N_w, k1-k0)` int16 or int8 when `bits` is 16 or 8, else the **bit-packed** row `pos_x_b<i>u<bits>` `(N_w, ceil((k1-k0) * bits / 8))` uint8; `pos_band_scale` `(n_blocks, n_axes, K)` float32; optional `band_block` `(N_w,)` uint16 / int32 | `compression.container` lists the ranges `[{bands: [k0, k1], bits}, ...]` covering `0 .. K-1`, `bits` an integer in `3 .. 16`. Band `k` of walker `w` on axis `a` is `q * pos_band_scale[block(w), a, k]`, with `block(w) = band_block[w]` (0 when absent). The scale of a band is `max_w |beta_k| / (2^(bits-1) - 1)` over the block's walkers. A range stored with a `codec` is described under *Container option: `codec`* below. A bit-packed range holds its bands side by side in one row per walker, each as the offset-binary `q + 2^(bits-1)` in `bits` bits, most significant bit first, the last byte padded with zero bits; the depth is in the tensor's name so that a reader without the metadata unpacks it. A reader MUST refuse a pack whose scale table has more than one block and no `band_block`. |
 
 The method name `bridge_dst` is the registered identifier of this representation. Per axis the stored
 vector is `[r(0), r(T) - r(0), beta_1 .. beta_K]`, where `beta` are the sine-basis coefficients of the
@@ -58,7 +58,7 @@ r(t) = r(0) + (t/T)[r(T) - r(0)] + u(t),      u(0) = u(T) = 0,
 s_k(t) = sqrt(2/T) sin(pi k t / T),           beta_k = int_0^T u(t) s_k(t) dt .
 ```
 
-**The leading two entries are not bands.** They are the endpoints, and `K` in `compression.K`
+**The leading two entries are not bands.** They are the start position and displacement, and `K` in `compression.K`
 is the band count, so the stored width is `K + 2`. A consumer that reads the width and uses it
 as `K` will compile a waveform projection of exactly the right shape to multiply and the wrong
 thing to multiply by — it produces plausible numbers, not an error. Take `K` from the metadata.

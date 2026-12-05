@@ -100,6 +100,17 @@ class BatteryConformance(unittest.TestCase):
         self.meta["fidelity"]["battery"]["shortd_deltas_frac"] = []
         self.assertEqual(self.check_metadata(), [])
 
+    def test_single_file_c5_still_requires_its_channel_block(self):
+        with open(cc.SCHEMA) as source:
+            validator = jsonschema.Draft202012Validator(json.load(source))
+        validator.validate(self.meta)
+        self.meta["replay_envelope"]["permeability_weights"] = True
+        with self.assertRaisesRegex(jsonschema.ValidationError, "'channels' is a required property"):
+            validator.validate(self.meta)
+        self.meta["compression"]["channels"] = {}
+        with self.assertRaisesRegex(jsonschema.ValidationError, "'permeability_weights' is a required property"):
+            validator.validate(self.meta)
+
     def test_schema_is_valid(self):
         with open(cc.SCHEMA) as source:
             jsonschema.Draft202012Validator.check_schema(json.load(source))

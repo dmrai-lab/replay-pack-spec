@@ -1,0 +1,88 @@
+{
+  "format": "certificate/1",
+  "rule": "voxel_se_Vv/1",
+  "object_manifest_sha256": "80a490af2f5d8cf8290b56f09e77ac70bcbdb312ed5799950a7c7894cf077b30",
+  "holds": true,
+  "placements": [
+    0
+  ],
+  "read_groups": {
+    "full": {
+      "duration_s": 0.02,
+      "read_labels": [
+        "read-0"
+      ]
+    }
+  },
+  "figures": {
+    "err_max": 0.0,
+    "floor_max": 0.0,
+    "n_shards": 3,
+    "n_walkers": 3,
+    "per_voxel": {
+      "grid": {
+        "shape": [
+          1,
+          1,
+          1
+        ],
+        "voxel_size_m": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "origin_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "isocenter_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "frame": "RAS",
+        "attach": "substrate"
+      },
+      "floor_median": 0.5773502691896257
+    },
+    "terms": {
+      "truncation": 0.0,
+      "truncation_from": "band_variance",
+      "quadrature": {
+        "positions": 0.0
+      }
+    },
+    "sd_limit": 0.6,
+    "codec_cap": 0.25,
+    "voxel": {
+      "full": {
+        "worst_floor": 0.5773502691896257,
+        "worst_sd": {
+          "sd_v": 0.5951190357119042,
+          "placement": 0,
+          "voxel": 0
+        },
+        "bound_max": 0.21875000000000003,
+        "khat_max": null,
+        "above_se": 0,
+        "cell_floor_max": 0.5773502691896257,
+        "cell_bound_max": 0.21875000000000003,
+        "cell_khat_max": null
+      }
+    }
+  },
+  "members": [
+    {
+      "file": "partition.json",
+      "bytes": 470,
+      "sha256": "fbe12dc3ec78d7a7bf3d8b13eb72e8125abb11a4ecad21282ed7f95b4a407996"
+    },
+    {
+      "file": "voxel-bound.npz",
+      "bytes": 3365,
+      "sha256": "be4e856aff8edf2455ddf4101da33023233605cc6956bf3f81264dfda70fba9a"
+    }
+  ],
+  "shard_sums": "aggregate-only-unverified"
+}

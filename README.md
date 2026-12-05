@@ -91,7 +91,7 @@ minor bump MAY break, and `0.4` does: a pack stores channels and no tissue value
 times leave the metadata; the embedded substrate specification defines the compartment ids). `0.3` removes a channel. `0.2.0` adds two OPTIONAL
 representations — a per-walker Field basis (§6.4.1) and a parametric two-pool MT model (§6.5.1) —
 plus the additive-shard property (§3). The pack is one basis (§9.5): a pack on a save grid is refused and re-walked. The reference
-implementation (dmipy-sim, private for now) emits `rpk_schema_version = "0.4"`.
+implementation (dmipy-sim) emits `rpk_schema_version = "0.4"`.
 
 Intended trajectory: this spec is deposited (Zenodo) to **fix the format's definition and
 date**; reference tooling and example substrates open thereafter.
