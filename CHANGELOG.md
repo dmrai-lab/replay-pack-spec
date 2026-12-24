@@ -1,5 +1,12 @@
 # Release notes
 
+## Substrate specification
+
+- `SUBSTRATE.md` §3.9 and `schema/substrate.schema.json`. A substrate spec MAY carry a `limits` block
+  (`max_field_T`, `max_surface_relaxivity_m_per_s`) beside `validity`. A spec without it makes no statement
+  about limits. Released readers up to dmipy-replay 0.3.5 refuse a spec that carries the block. `provenance`
+  is now §3.10.
+
 ## Replay Pack release candidate
 
 - §11.3, §12.1 and §13. Publish the computed `voxel_se_Vv/1` certificate,

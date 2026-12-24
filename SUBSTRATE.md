@@ -1,7 +1,7 @@
 # The Substrate Specification (`.sub.json`)
 
 *Companion to the Replay Pack Specification (`RPK.md`) and the Replay Phantom Specification (`RPH.md`).
-Draft `0.2.2` for comment; nothing is numbered `1.0` before publication. `0.2.2` adds the `label_volume` surface kind (a segmented 3-D image: the wall is the set of faces between voxels of different pools) and documents `validity.thinnest_shell`, which the producers have been writing since `0.1` and neither this document nor the schema declared. It lands together with the producer and the geometry. `0.2.1` adds the optional header key `nominal_field_T`. `0.2.0` adds the `sphere_union` surface kind (sphere-grown cells: CATERPillar), inline or as a table file. `0.1.1`: `susceptibility.chi_iso` / `chi_aniso` MAY be `null` -- the producer declares the field source and not its values.*
+Draft `0.2.2` for comment; nothing is numbered `1.0` before publication. The optional `limits` block (§3.9) is added to draft `0.2.2`; released readers up to dmipy-replay `0.3.5` refuse a spec that carries it. `0.2.2` adds the `label_volume` surface kind (a segmented 3-D image: the wall is the set of faces between voxels of different pools) and documents `validity.thinnest_shell`, which the producers have been writing since `0.1` and neither this document nor the schema declared. It lands together with the producer and the geometry. `0.2.1` adds the optional header key `nominal_field_T`. `0.2.0` adds the `sphere_union` surface kind (sphere-grown cells: CATERPillar), inline or as a table file. `0.1.1`: `susceptibility.chi_iso` / `chi_aniso` MAY be `null` -- the producer declares the field source and not its values.*
 
 ## 1. Scope and purpose
 
@@ -202,7 +202,65 @@ count from `realisation`, never from `request`.
 | `thinnest_shell` | number or null | a MEASURE (m) of the thinnest SHELL pool's thickness, a myelin sheath being the case that occurs: per shell, the **median** over its inner surface of the distance to its outer surface, and `thinnest_shell` is the smallest of a substrate's shells'. A median and not a minimum, because a meshed surface is bumpy at its own resolution and its minimum is a property of the mesh rather than of the shell -- a 0.11 µm sheath had spots of 0.003 µm where the two surfaces graze. It is what a field basis's node spacing is derived from, which is a different question from what the walk's step is derived from, so it is its own key rather than `smallest_feature` |
 | `tiers` | string[] | subset of `gradient`, `relaxation`, `surface`, `field`, `exchange`: what a walk on this substrate CAN record |
 
-### 3.9 `provenance`
+### 3.9 `limits` (optional)
+
+How far the physics the spec states is to be supported. The block sits beside `validity` and has two keys:
+
+| key | type | meaning |
+|---|---|---|
+| `max_field_T` | number | the largest field strength (tesla) at which the substrate's susceptibility is to be read. It has a meaning only where a pool states a `susceptibility`; the largest susceptibility is read from the pools themselves |
+| `max_surface_relaxivity_m_per_s` | number or object | the largest surface relaxivity (m/s) to be read on any wall: one number for the whole substrate, or one number per wall by the wall's `name`, `{"<wall name>": <m/s>}` |
+
+**A spec without the block makes no statement about limits. That is not a statement that there are none:**
+how far the physics is supported is then given separately, in the pack's envelope (`RPK.md`), as before. A
+producer that knows how far its physics is supported SHOULD state the block.
+
+Rules (each is refused by name, with the key in the message):
+
+1. The block is an object and states at least one key; an unknown key is refused. A key is stated by a
+   number: the reader reads a key given as `null` as not stated, and the schema does not allow it, so a
+   producer omits a key it does not state.
+2. Every limit, and every entry of a per-wall map, is a positive finite number (not `0`, not negative, not
+   `inf`, not `nan`, not a boolean). A per-wall map is not empty and names only walls the spec has.
+3. The spec's own values do not exceed its limits: `nominal_field_T`, where it is not `null`, is at most
+   `max_field_T`; no side of any wall's `surface_relaxivity`, and not `domain.surface_relaxivity`, exceeds a
+   single-number relaxivity limit.
+4. A per-wall map names every wall that states a positive `surface_relaxivity` on either side, and no wall
+   exceeds its own entry. It cannot cover the domain's `reflect` faces, so a spec whose
+   `domain.surface_relaxivity` is positive takes a single number and not a map.
+5. A limit is attached to the physics it limits: `max_field_T` needs a pool that states a `susceptibility`
+   object, and a relaxivity limit needs a wall or a `reflect` face in `domain.boundary`.
+
+A wall's own `surface_relaxivity` may be `0`; a relaxivity is then supplied at the read (a replay knob,
+§4.6) and is bounded by the limit.
+
+**What a limit gives the pack's envelope.** The part of a replay envelope that follows from the spec is, for a
+spec that states the block:
+
+- `B0_list` is the one entry `max_field_T`; empty where the block states no field limit. A pack states one
+  maximum field strength, and the field term is linear in `B0·χ`, so the largest field is the whole statement.
+- `chi_max` is the largest `|chi_iso| + |chi_aniso|` over the pools that state a `susceptibility`, a `null`
+  value counting as nothing. It is only given with `max_field_T`, and a field limit whose pools state no
+  non-zero susceptibility is refused, because there is then no susceptibility scale to certify at.
+- `rho2_max` is the relaxivity limit; for a per-wall map, the largest entry (the envelope states one number
+  for the whole pack, and each wall's own entry is the finer statement in the spec).
+
+A spec without the block gives none of the three, and its envelope is given separately. A replay beyond a pack
+envelope stated this way is refused by name: a field term at `B0` above `B0_list` raises
+`B0 = … T is beyond the … T this pack's field tier is certified at (replay_envelope.acquisition.B0_list)`; a
+`B0·(|chi_iso| + |chi_aniso|)` above `B0_list` times `chi_max` raises `… is beyond the certified field scale …`;
+and a relaxivity above the limit raises `rho2 / D = … is beyond this pack's contact envelope, rho2 / D <= …
+(replay_envelope.tissue.rho2_over_D_max)`, the limit being divided by the walk's diffusivity there.
+
+The limits are not part of the walk's identity: two specs that differ only in a limit describe the same
+tissue, the same walkers at the same seeds, and differ only in what is recorded and certified. Under a size
+scale (`scaled(s)` in the reference reader) the relaxivity limit is multiplied by `s` like every rate on a wall,
+and `max_field_T` stays, because a field strength is not a length.
+
+**Versions.** Released readers up to dmipy-replay `0.3.5` refuse a spec that carries the block, with
+`unknown keys ['limits']` on load. A producer that writes the block writes a spec those readers cannot open.
+
+### 3.10 `provenance`
 
 `source` (dataset / generator), `files [{path, sha256}]`, `scale`, `transformations` (ordered list of
 what was done to the source: dropped surfaces, box choice, unit scale, g-ratio measurement),
@@ -261,4 +319,5 @@ invariants the schema cannot express: dense pool ids with `0` the free pool; eve
 `outside_pool: null` implies zero permeability; every seeded pool exists; `box_min < box_max`;
 `smallest_feature > 0`; `tiers` consistent with the content (`surface` needs a wall, `field` a
 field-source pool, `relaxation` more than one pool or a `T2`, `exchange` a non-zero `mt_reactivity`
-or `permeability`). The reference validator is `dmipy_sim.spec.validate`.
+or `permeability`); and, where the spec has a `limits` block, the rules of §3.9 (positive finite limits, the spec's
+own values within them, each limit attached to the physics it limits). The reference validator is `dmipy_sim.spec.validate`.

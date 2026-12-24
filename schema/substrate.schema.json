@@ -107,6 +107,20 @@
         "tiers": {"type": "array", "items": {"type": "string", "enum": ["gradient", "relaxation", "surface", "field", "exchange"]}, "uniqueItems": true}
       }
     },
+    "limits": {
+      "type": "object", "minProperties": 1, "additionalProperties": false,
+      "description": "Optional (SUBSTRATE.md 3.9). How far the physics stated is to be supported. Absent: no statement about limits, which is not a statement of no limit.",
+      "properties": {
+        "max_field_T": {"type": "number", "exclusiveMinimum": 0, "description": "The largest field (T) at which the substrate's susceptibility is to be read."},
+        "max_surface_relaxivity_m_per_s": {
+          "description": "The largest surface relaxivity (m/s) to be read on any wall: one number, or one per wall by the wall's name.",
+          "oneOf": [
+            {"type": "number", "exclusiveMinimum": 0},
+            {"type": "object", "minProperties": 1, "additionalProperties": {"type": "number", "exclusiveMinimum": 0}}
+          ]
+        }
+      }
+    },
     "provenance": {"type": ["object", "null"]}
   },
   "$defs": {
