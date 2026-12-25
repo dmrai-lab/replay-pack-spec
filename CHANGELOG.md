@@ -2,6 +2,10 @@
 
 ## Substrate specification
 
+- `SUBSTRATE.md` §3.4.1, §3.6 and `schema/substrate.schema.json`. A pool MAY live on the surface of a cylinder
+  wall (`on_surface`): it holds no volume, states its own `D` and no `water_fraction`, and is seeded alone by the
+  rule `uniform_by_area`, for which `seeding.weights` is absent. A spec without such a pool is unchanged.
+  Released readers up to dmipy-replay 0.3.5 refuse a spec that has one.
 - `SUBSTRATE.md` §3.9 and `schema/substrate.schema.json`. A substrate spec MAY carry a `limits` block
   (`max_field_T`, `max_surface_relaxivity_m_per_s`) beside `validity`. A spec without it makes no statement
   about limits. Released readers up to dmipy-replay 0.3.5 refuse a spec that carries the block. `provenance`

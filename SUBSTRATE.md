@@ -83,11 +83,38 @@ An array; `pools[i].id == i` and `pools[0].name == "extra"` (or `"free"`). Each 
 | `name` | string | `extra`, `intra`, `myelin`, or another unique name |
 | `D` | number or null | free diffusivity in the pool (m²/s); `0` for a stuck pool; `null` means the diffusivity the walk is driven with (an analytic geometry that carries none) |
 | `T2`, `T1` | number or null | **nominal** relaxation times (s); replay knobs, never copied into a pack |
-| `water_fraction` | number in [0, 1] | proton density relative to free water; the seeding weight |
+| `water_fraction` | number in [0, 1] | proton density relative to free water; the seeding weight. Absent on a pool on a surface (§3.4.1), which holds no volume |
+| `on_surface` | object | OPTIONAL. The pool lives on a wall's surface instead of in a volume (§3.4.1) |
 | `susceptibility` | object or null | `{chi_iso, chi_aniso, director}`; `director` is `"none"` (isotropic), `"radial"` (a sheath: the local outward normal of the nearest wall) or `"file"` (a per-voxel director grid, `file`). The values are **nominal**: the field basis is derived from the pool's occupancy and director alone, and `chi_iso` / `chi_aniso` are applied at replay, and are `null` when the producer declares the source but not its values (an analytic sheath) |
 
 A pool with a `susceptibility` object is a **field source**; the set of field-source pools answers
 "which pools generate susceptibility fields". A substrate with no field-source pool has no Field tier.
+
+#### 3.4.1 A pool on a wall's surface
+
+A pool MAY live on the surface of a wall: a layer of water with an area and no volume, such as the water
+between two myelin lamellae. It declares
+
+```json
+{"id": 2, "name": "lamella", "D": 8e-10, "on_surface": {"wall": "membrane", "instance": "all"}}
+```
+
+- `wall` is the name of a wall of the spec. Its surface MUST be a `cylinder` whose axis lies along an axis
+  of the domain's box.
+- `instance` is the index of one instance of that surface, or `"all"` for every instance.
+- The pool MUST state a positive `D`: there is no free water for `null` to fall back on.
+- The pool MUST NOT state a `water_fraction`. A value of 0 would describe a volume without water; this pool
+  has no volume. How much water an area holds is stated by the reader's phantom.
+- No wall names the pool as its `inside_pool` or `outside_pool`: it is sealed. Its walkers never leave the
+  surface, and walkers of other pools never enter it.
+- The domain MUST NOT `reflect` along the axis. Across the axis, every instance the pool lives on lies inside
+  the box; along a `periodic` direction only its centre must, since the instance wraps.
+
+A walk seeds one pool on a surface, alone, by the rule `uniform_by_area` (§3.6). A spec MAY declare such a
+pool and seed other pools; the pool is then described and not walked.
+
+How finely a walk records the motion along the surface is a setting of the walk and is not part of the spec:
+two specs of one tissue are the same spec.
 
 ### 3.5 `walls`
 
@@ -181,8 +208,8 @@ spec.
 | key | type | meaning |
 |---|---|---|
 | `pools` | integer[] | the pools populated at `t = 0` |
-| `rule` | string | `uniform_by_volume` (density ∝ volume × `water_fraction`) or `explicit` (positions supplied by the driver) |
-| `weights` | string | `water_fraction` (spins carry the pool's water fraction) or `thin` (spins are dropped to the water fraction so weights are uniform) |
+| `rule` | string | `uniform_by_volume` (density ∝ volume × `water_fraction`), `explicit` (positions supplied by the driver) or `uniform_by_area` (density ∝ area, over the instances of the one pool on a surface it seeds, §3.4.1) |
+| `weights` | string | `water_fraction` (spins carry the pool's water fraction) or `thin` (spins are dropped to the water fraction so weights are uniform). Absent for `uniform_by_area`: equal areas hold equal water and every spin counts alike |
 
 ### 3.7 `request` and `realisation` (generated substrates)
 
@@ -319,5 +346,5 @@ invariants the schema cannot express: dense pool ids with `0` the free pool; eve
 `outside_pool: null` implies zero permeability; every seeded pool exists; `box_min < box_max`;
 `smallest_feature > 0`; `tiers` consistent with the content (`surface` needs a wall, `field` a
 field-source pool, `relaxation` more than one pool or a `T2`, `exchange` a non-zero `mt_reactivity`
-or `permeability`); and, where the spec has a `limits` block, the rules of §3.9 (positive finite limits, the spec's
+or `permeability`); where a pool lives on a surface, the rules of §3.4.1; and, where the spec has a `limits` block, the rules of §3.9 (positive finite limits, the spec's
 own values within them, each limit attached to the physics it limits). The reference validator is `dmipy_sim.spec.validate`.
