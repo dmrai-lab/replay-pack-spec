@@ -28,7 +28,10 @@
     "pools": {
       "type": "array", "minItems": 1,
       "items": {
-        "type": "object", "required": ["id", "name", "D", "water_fraction"], "additionalProperties": false,
+        "type": "object", "required": ["id", "name", "D"], "additionalProperties": false,
+        "if": {"required": ["on_surface"]},
+        "then": {"not": {"required": ["water_fraction"]}, "properties": {"D": {"type": "number", "exclusiveMinimum": 0}}},
+        "else": {"required": ["water_fraction"]},
         "properties": {
           "id": {"type": "integer", "minimum": 0},
           "name": {"type": "string", "minLength": 1},
@@ -36,6 +39,14 @@
           "T2": {"type": ["number", "null"], "exclusiveMinimum": 0},
           "T1": {"type": ["number", "null"], "exclusiveMinimum": 0},
           "water_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+          "on_surface": {
+            "type": "object", "required": ["wall", "instance"], "additionalProperties": false,
+            "description": "The pool lives on a wall's surface instead of in a volume (SUBSTRATE.md 3.4.1).",
+            "properties": {
+              "wall": {"type": "string", "minLength": 1},
+              "instance": {"oneOf": [{"type": "integer", "minimum": 0}, {"const": "all"}]}
+            }
+          },
           "susceptibility": {
             "oneOf": [{"type": "null"}, {
               "type": "object", "required": ["chi_iso", "chi_aniso", "director"], "additionalProperties": false,
@@ -88,10 +99,13 @@
       }
     },
     "seeding": {
-      "type": "object", "required": ["pools", "rule", "weights"], "additionalProperties": false,
+      "type": "object", "required": ["pools", "rule"], "additionalProperties": false,
+      "if": {"properties": {"rule": {"const": "uniform_by_area"}}},
+      "then": {"not": {"required": ["weights"]}},
+      "else": {"required": ["weights"]},
       "properties": {
         "pools": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 0}},
-        "rule": {"type": "string", "enum": ["uniform_by_volume", "explicit"]},
+        "rule": {"type": "string", "enum": ["uniform_by_volume", "explicit", "uniform_by_area"]},
         "weights": {"type": "string", "enum": ["water_fraction", "thin"]}
       }
     },
