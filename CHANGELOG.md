@@ -10,6 +10,10 @@
   (`max_field_T`, `max_surface_relaxivity_m_per_s`) beside `validity`. A spec without it makes no statement
   about limits. Released readers up to dmipy-replay 0.3.5 refuse a spec that carries the block. `provenance`
   is now §3.10.
+- `SUBSTRATE.md` §3.9 and `schema/substrate.schema.json`. The `limits` block MAY state
+  `wall_exchange_time_s`, the inclusive range in seconds for the exchange time of a wall. Give one
+  pair for all permeable walls or one pair per permeable wall by name. A spec without the key makes
+  no statement about this range. Released readers that do not recognise the key refuse the spec on load.
 
 ## Replay Pack release candidate
 

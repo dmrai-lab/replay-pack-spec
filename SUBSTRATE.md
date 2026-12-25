@@ -231,12 +231,13 @@ count from `realisation`, never from `request`.
 
 ### 3.9 `limits` (optional)
 
-How far the physics the spec states is to be supported. The block sits beside `validity` and has two keys:
+How far the physics the spec states is to be supported. The block sits beside `validity` and has three keys:
 
 | key | type | meaning |
 |---|---|---|
 | `max_field_T` | number | the largest field strength (tesla) at which the substrate's susceptibility is to be read. It has a meaning only where a pool states a `susceptibility`; the largest susceptibility is read from the pools themselves |
 | `max_surface_relaxivity_m_per_s` | number or object | the largest surface relaxivity (m/s) to be read on any wall: one number for the whole substrate, or one number per wall by the wall's `name`, `{"<wall name>": <m/s>}` |
+| `wall_exchange_time_s` | pair or object | the shortest and longest exchange time of a wall (s) at which a pack of this substrate has to be readable. Give `[shortest, longest]` for all permeable walls, or one pair per permeable wall by its `name` |
 
 **A spec without the block makes no statement about limits. That is not a statement that there are none:**
 how far the physics is supported is then given separately, in the pack's envelope (`RPK.md`), as before. A
@@ -244,12 +245,11 @@ producer that knows how far its physics is supported SHOULD state the block.
 
 Rules (each is refused by name, with the key in the message):
 
-1. The block is an object and states at least one key; an unknown key is refused. A key is stated by a
-   number: the reader reads a key given as `null` as not stated, and the schema does not allow it, so a
-   producer omits a key it does not state.
-2. Every limit, and every entry of a per-wall map, is a positive finite number (not `0`, not negative, not
-   `inf`, not `nan`, not a boolean). A per-wall map is not empty and names only walls the spec has.
-3. The spec's own values do not exceed its limits: `nominal_field_T`, where it is not `null`, is at most
+1. The block is an object and states at least one key; an unknown key is refused. A producer omits a key
+   it does not state. Omitting `wall_exchange_time_s` makes no statement about the exchange-time range.
+2. Every bound is a positive finite number (`0`, negative values, `inf`, `nan` and booleans are refused). A
+   per-wall map is not empty and names only walls the spec has.
+3. The spec's own field and relaxivity do not exceed their limits: `nominal_field_T`, where it is not `null`, is at most
    `max_field_T`; no side of any wall's `surface_relaxivity`, and not `domain.surface_relaxivity`, exceeds a
    single-number relaxivity limit.
 4. A per-wall map names every wall that states a positive `surface_relaxivity` on either side, and no wall
@@ -257,6 +257,14 @@ Rules (each is refused by name, with the key in the message):
    `domain.surface_relaxivity` is positive takes a single number and not a map.
 5. A limit is attached to the physics it limits: `max_field_T` needs a pool that states a `susceptibility`
    object, and a relaxivity limit needs a wall or a `reflect` face in `domain.boundary`.
+6. The exchange-time pair has two entries, with the shortest at most the longest. It needs a permeable
+   wall. The per-wall form names every permeable wall and names only permeable walls.
+7. For each object inside a wall, its exchange time is `V / (S * kappa)`, where `V` is the volume,
+   `S` the surface area and `kappa` the inside-to-outside permeability. For a cylinder of radius `r`
+   this is `r / (2 * kappa)`, and for a sphere it is `r / (3 * kappa)`. The reader needs the ratio
+   `V / S` from the spec itself. The pair, endpoints included, says which exchange times may be
+   read. The walls of the spec MAY state a permeability outside it, or be closed for some objects:
+   a pack may be walked at one permeability and read at another.
 
 A wall's own `surface_relaxivity` may be `0`; a relaxivity is then supplied at the read (a replay knob,
 §4.6) and is bounded by the limit.
@@ -282,10 +290,13 @@ and a relaxivity above the limit raises `rho2 / D = … is beyond this pack's co
 The limits are not part of the walk's identity: two specs that differ only in a limit describe the same
 tissue, the same walkers at the same seeds, and differ only in what is recorded and certified. Under a size
 scale (`scaled(s)` in the reference reader) the relaxivity limit is multiplied by `s` like every rate on a wall,
-and `max_field_T` stays, because a field strength is not a length.
+and `max_field_T` stays, because a field strength is not a length. The exchange-time pair stays under
+the size scale because both `V / S` and `kappa` are multiplied by `s`. At fixed size, a view at `a` times
+the diffusivity multiplies `kappa` by `a` and divides both entries of the pair by `a`.
 
 **Versions.** Released readers up to dmipy-replay `0.3.5` refuse a spec that carries the block, with
 `unknown keys ['limits']` on load. A producer that writes the block writes a spec those readers cannot open.
+A reader that knows the block but not `wall_exchange_time_s` refuses that key on load.
 
 ### 3.10 `provenance`
 

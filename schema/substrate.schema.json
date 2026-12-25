@@ -132,12 +132,21 @@
             {"type": "number", "exclusiveMinimum": 0},
             {"type": "object", "minProperties": 1, "additionalProperties": {"type": "number", "exclusiveMinimum": 0}}
           ]
+        },
+        "wall_exchange_time_s": {
+          "description": "The inclusive range in seconds for the exchange time of a wall: one pair for all permeable walls, or a pair per permeable wall by name.",
+          "oneOf": [
+            {"$ref": "#/$defs/exchange_time_range"},
+            {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/exchange_time_range"}}
+          ]
         }
       }
     },
     "provenance": {"type": ["object", "null"]}
   },
   "$defs": {
+    "exchange_time_range": {"type": "array", "minItems": 2, "maxItems": 2,
+                            "items": {"type": "number", "exclusiveMinimum": 0}},
     "vec3": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
     "directional": {"type": "object", "required": ["in_to_out", "out_to_in"], "additionalProperties": false,
                     "properties": {"in_to_out": {"type": "number", "minimum": 0}, "out_to_in": {"type": "number", "minimum": 0}}},
