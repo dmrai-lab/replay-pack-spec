@@ -519,7 +519,7 @@ by the mode step.
 
 #### 7.1.3 The stored header
 
-The header is self-describing: a read needs it and nothing beside it. Every field is REQUIRED, no other key is allowed, and no field is ever completed from a default; a header that lacks one is refused naming it (`weights_header_field_missing`), and one that holds a key the format does not have or a value that cannot be what it states is refused naming the first such field (`weights_header_field_invalid`).
+The header is self-describing: a read needs it and nothing beside it. Every field is REQUIRED (but `rung_rule` below 64 bits), no other key is allowed, and no field is ever completed from a default; a header that lacks one is refused naming it (`weights_header_field_missing`), and one that holds a key the format does not have or a value that cannot be what it states is refused naming the first such field (`weights_header_field_invalid`).
 
 | field | type | meaning |
 |---|---|---|
@@ -534,6 +534,7 @@ The header is self-describing: a read needs it and nothing beside it. Every fiel
 | `step_s` | number > 0 | the seconds one step of `band_edges` is |
 | `chunk_walkers` | integer ≥ 1 | the walkers of a walker chunk |
 | `coin_bits` | integer, 32 … 64 | the producer's declaration of the bits of its trial draw (checked for form, not read) |
+| `rung_rule` | string; REQUIRED when `coin_bits` is 64, OPTIONAL otherwise | the name of the rule by which the producer formed the numbers of the rung table `R` (not which rung a walker is given: §7.1.4). `"rung_float64_kappa_over_D_x_radius_x_factor/1"` at 64 bits, `"rung_float32_kappa_factor_x_length_over_D/1"` at 32; any other pair is refused (`weights_header_field_invalid`). A read takes the stored table and never forms it again |
 | `p_rel_error` | number in `(0, 1)` | the producer's declared relative error of its trial probability (checked for form, not read) |
 | `bounce_budget` | integer ≥ 1 | the producer's declared reflections per step (checked for form, not read) |
 | `stochastic_rounding` | `{seed}`, `seed` an integer ≥ 0 | the seed of the rounding's `ξ` |
